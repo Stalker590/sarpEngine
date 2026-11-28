@@ -1,0 +1,99 @@
+# =============================================================================
+#  sarpEngine — Docker Compose Stack (C++20 Drogon Core + PostgreSQL 16 + Nginx)
+#  Creates the shared bridge network `sarp_core_net` for game server adapters
+#  (open.mp GTA SA, FiveM/RAGE:MP/alt:V GTA 5, and future GTA 6 nodes).
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sarp-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sarp_core}
+      POSTGRES_USER: ${POSTGRES_USER:-sarp_engine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sarp_pg_secret_dev_2026}
+    command:
+      - postgres
+      - -c
+      - max_connections=250
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - synchronous_commit=on
+    volumes:
+      - sarp_pg_data:/var/lib/postgresql/data
+      - ./sql/001_init_postgres.sql:/docker-entrypoint-initdb.d/001_init_postgres.sql:ro
+      - ./sql/002_seed_world.sql:/docker-entrypoint-initdb.d/002_seed_world.sql:ro
+      - ./backups:/backups
+    networks:
+      - sarp_core_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: sarp-engine/core:1.2.0
+    container_name: sarp-engine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-sarp-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-sarp_core}
+      POSTGRES_USER: ${POSTGRES_USER:-sarp_engine}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sarp_pg_secret_dev_2026}
+      POSTGRES_POOL_SIZE: ${POSTGRES_POOL_SIZE:-16}
+      ENGINE_BIND_ADDRESS: ${ENGINE_BIND_ADDRESS:-0.0.0.0}
+      ENGINE_PORT: ${ENGINE_PORT:-8080}
+      ENGINE_THREADS: ${ENGINE_THREADS:-8}
+      ENGINE_DEFAULT_REALM: ${ENGINE_DEFAULT_REALM:-sa_main}
+      SARP_BRIDGE_SECRET: ${SARP_BRIDGE_SECRET:-sarp_bridge_shared_hmac_secret_2026}
+      SARP_JWT_SECRET: ${SARP_JWT_SECRET:-sarp_jwt_hmac_sha256_secret_2026}
+    expose:
+      - "8080"
+    volumes:
+      - ./logs:/opt/sarp-engine/logs
+    networks:
+      - sarp_core_net
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: sarp-nginx
+    restart: unless-stopped
+    depends_on:
+      - engine
+    ports:
+      - "${NGINX_PORT:-8088}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - sarp_core_net
+
+networks:
+  sarp_core_net:
+    name: sarp_core_net
+    driver: bridge
+
+volumes:
+  sarp_pg_data:
+    name: sarp_pg_data

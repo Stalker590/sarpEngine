@@ -1,0 +1,31 @@
+# Local environment & secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+
+# C++ / CMake build artifacts
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+Makefile
+cmake_install.cmake
+compile_commands.json
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+sarp_engine
+
+# Runtime logs & backups
+logs/
+*.log
+backups/
+*.sql.gz
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
