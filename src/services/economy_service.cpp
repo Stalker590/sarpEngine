@@ -642,7 +642,7 @@ Json::Value EconomyService::GetPortMarketQuotes(
         "SELECT q.port_id, q.item_def_id, d.code_name, d.display_name, "
         "q.ref_price_usd, q.current_stock, q.target_stock, q.spread_percent "
         "FROM port_market_quotes q JOIN item_definitions d ON d.id = q.item_def_id "
-        "WHERE q.realm_id = $1 AND ($2 = 0 OR q.port_id = $2) "
+        "WHERE q.realm_id = $1 AND ($2::integer <= 0 OR q.port_id = $2::integer) "
         "ORDER BY q.port_id ASC, q.item_def_id ASC",
         {realmId, std::to_string(portId)});
 
@@ -663,6 +663,7 @@ Json::Value EconomyService::GetPortMarketQuotes(
         q["ref_price_usd"] = refPrice;
         q["current_stock"] = static_cast<Json::Int64>(currStock);
         q["target_stock"] = static_cast<Json::Int64>(targStock);
+        q["spread_percent"] = spread;
         q["import_buy_price_usd"] = pBuy;
         q["export_sell_price_usd"] = pSell;
         quotes.append(q);

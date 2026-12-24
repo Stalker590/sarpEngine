@@ -270,6 +270,34 @@ public:
 
     void dispatch(const HttpRequestPtr &req, DrogonCallback callback)
     {
+        std::string realmHdr = req->getHeader("x-realm-id");
+        if (realmHdr.empty())
+        {
+            realmHdr = req->getHeader("x-sarp-realm");
+        }
+        const std::string realmTag = realmHdr.empty() ? "default" : realmHdr;
+        const std::string mStr = methodText(req->method());
+        const std::string pathStr = req->path();
+
+        auto loggedCallback = [callback = std::move(callback), mStr, pathStr, realmTag](const HttpResponsePtr &resp) {
+            static std::mutex sLogMutex;
+            const int code = static_cast<int>(resp->statusCode());
+            const std::string line = "[sarpEngine] [HTTP] " + mStr + " " + pathStr +
+                                     " (realm=" + realmTag + ", status=" + std::to_string(code) + ")\n";
+            {
+                std::lock_guard<std::mutex> logLock(sLogMutex);
+                if (code >= 400)
+                {
+                    std::cerr << line << std::flush;
+                }
+                else
+                {
+                    std::cout << line << std::flush;
+                }
+            }
+            callback(resp);
+        };
+
         RouteHandler matchedHandler;
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -290,12 +318,12 @@ public:
             err["path"] = req->path();
             auto resp = HttpResponse::newHttpJsonResponse(err);
             resp->setStatusCode(k404NotFound);
-            callback(resp);
+            loggedCallback(resp);
             return;
         }
         try
         {
-            matchedHandler(req, std::move(callback));
+            matchedHandler(req, std::move(loggedCallback));
         }
         catch (const std::exception &ex)
         {
@@ -305,7 +333,7 @@ public:
             err["details"] = ex.what();
             auto resp = HttpResponse::newHttpJsonResponse(err);
             resp->setStatusCode(k500InternalServerError);
-            callback(resp);
+            loggedCallback(resp);
         }
     }
 
@@ -370,6 +398,19 @@ private:
         HttpMethod method;
         RouteHandler handler;
     };
+
+    static std::string methodText(HttpMethod m)
+    {
+        switch (m)
+        {
+            case Get: return "GET";
+            case Post: return "POST";
+            case Put: return "PUT";
+            case Delete: return "DELETE";
+            case Options: return "OPTIONS";
+            default: return "INVALID";
+        }
+    }
 
     static std::string statusText(HttpStatusCode code)
     {

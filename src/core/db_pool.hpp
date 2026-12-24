@@ -29,6 +29,8 @@ public:
     bool ok() const;
     int rowCount() const;
     int colCount() const;
+    std::string colName(int col) const;
+    Oid colOid(int col) const;
     int affectedRows() const;
     std::string errorMessage() const;
 

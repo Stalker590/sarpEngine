@@ -5,6 +5,7 @@
 #include <drogon/drogon.h>
 
 #include <csignal>
+#include <cstdio>
 #include <iostream>
 
 namespace
@@ -17,6 +18,11 @@ void handleSignal(int)
 
 int main(int argc, char *argv[])
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    std::cout << std::unitbuf;
+    std::cerr << std::unitbuf;
+
     std::string configPath = "config.json";
     if (argc > 1 && argv[1] != nullptr)
     {

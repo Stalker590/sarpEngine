@@ -295,6 +295,7 @@ CREATE TABLE IF NOT EXISTS characters (
     ),
     weapon_license_banned   BOOLEAN NOT NULL DEFAULT FALSE,
     is_ck_dead              BOOLEAN NOT NULL DEFAULT FALSE,
+    has_claimed_free_tool   BOOLEAN NOT NULL DEFAULT FALSE,
     layer1_storage_id       BIGINT NOT NULL REFERENCES storages(id),
     layer2_storage_id       BIGINT NOT NULL REFERENCES storages(id),
     org_id                  INTEGER DEFAULT NULL REFERENCES organizations(id) ON DELETE SET NULL,
@@ -661,5 +662,49 @@ CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_logs (realm_id, actor_char_i
 CREATE INDEX IF NOT EXISTS idx_audit_admin ON audit_logs (admin_account_id);
 CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_logs (target_account_id, target_char_id);
 CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs (created_at);
+
+-- Compatibility casts & operators for integer <-> boolean predicates from game nodes
+CREATE OR REPLACE FUNCTION sarp_int_to_bool(i integer) RETURNS boolean AS $$
+BEGIN
+    RETURN i <> 0;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION sarp_bool_eq_int(b boolean, i integer) RETURNS boolean AS $$
+BEGIN
+    RETURN b = (i <> 0);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION sarp_int_eq_bool(i integer, b boolean) RETURNS boolean AS $$
+BEGIN
+    RETURN (i <> 0) = b;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_cast
+        WHERE castsource = 'integer'::regtype AND casttarget = 'boolean'::regtype
+    ) THEN
+        CREATE CAST (integer AS boolean) WITH FUNCTION sarp_int_to_bool(integer) AS IMPLICIT;
+    ELSE
+        UPDATE pg_cast SET castcontext = 'i'
+        WHERE castsource = 'integer'::regtype AND casttarget = 'boolean'::regtype;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_operator
+        WHERE oprname = '=' AND oprleft = 'boolean'::regtype AND oprright = 'integer'::regtype
+    ) THEN
+        CREATE OPERATOR = (LEFTARG = boolean, RIGHTARG = integer, PROCEDURE = sarp_bool_eq_int, COMMUTATOR = =);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_operator
+        WHERE oprname = '=' AND oprleft = 'integer'::regtype AND oprright = 'boolean'::regtype
+    ) THEN
+        CREATE OPERATOR = (LEFTARG = integer, RIGHTARG = boolean, PROCEDURE = sarp_int_eq_bool, COMMUTATOR = =);
+    END IF;
+END $$;
 
 COMMIT;

@@ -473,12 +473,25 @@ Json::Value WorldService::ListOrganizations(const std::string &realmId)
         o["name"] = res.getString(i, 2);
         o["tag"] = res.getString(i, 3);
         o["legal_status"] = res.getString(i, 4);
-        o["is_permanent"] = res.getBool(i, 5);
+        o["is_permanent"] = res.getBool(i, 5) ? 1 : 0;
         o["charter_flags"] = res.getInt32(i, 6);
         o["vault_storage_id"] = static_cast<Json::Int64>(res.getInt64(i, 7));
         o["bank_balance_usd"] = static_cast<Json::Int64>(res.getInt64(i, 8));
-        o["is_bank_frozen"] = res.getBool(i, 9);
+        o["is_bank_frozen"] = res.getBool(i, 9) ? 1 : 0;
         o["radio_freq"] = res.getInt32(i, 10);
+        o["hq_x"] = res.getDouble(i, 11);
+        o["hq_y"] = res.getDouble(i, 12);
+        o["hq_z"] = res.getDouble(i, 13);
+        o["vault_x"] = res.getDouble(i, 14);
+        o["vault_y"] = res.getDouble(i, 15);
+        o["vault_z"] = res.getDouble(i, 16);
+        o["vault_interior_code"] = res.getString(i, 17);
+        o["vault_dimension"] = res.getInt32(i, 18);
+        o["armory_x"] = res.getDouble(i, 19);
+        o["armory_y"] = res.getDouble(i, 20);
+        o["armory_z"] = res.getDouble(i, 21);
+        o["armory_interior_code"] = res.getString(i, 22);
+        o["armory_dimension"] = res.getInt32(i, 23);
         o["hq"]["x"] = res.getDouble(i, 11);
         o["hq"]["y"] = res.getDouble(i, 12);
         o["hq"]["z"] = res.getDouble(i, 13);
@@ -495,9 +508,38 @@ Json::Value WorldService::ListOrganizations(const std::string &realmId)
         orgs.append(o);
     }
 
+    auto rRes = conn.execParams(
+        "SELECT r.id, r.org_id, r.rank_order, r.title, r.salary_usd, r.permissions_mask "
+        "FROM organization_ranks r JOIN organizations o ON o.id = r.org_id "
+        "WHERE o.realm_id = $1 ORDER BY r.org_id ASC, r.rank_order ASC",
+        {realmId});
+    Json::Value ranks(Json::arrayValue);
+    for (int i = 0; i < rRes.rowCount(); ++i)
+    {
+        Json::Value rk;
+        rk["id"] = rRes.getInt32(i, 0);
+        rk["org_id"] = rRes.getInt32(i, 1);
+        rk["rank_order"] = rRes.getInt32(i, 2);
+        rk["rank_index"] = rRes.getInt32(i, 2);
+        rk["title"] = rRes.getString(i, 3);
+        rk["salary_usd"] = rRes.getInt32(i, 4);
+        rk["permissions_mask"] = static_cast<Json::Int64>(rRes.getInt64(i, 5));
+        ranks.append(rk);
+    }
+
+    auto maxRes = conn.execSimple(
+        "SELECT (SELECT COALESCE(MAX(id), 0) FROM organizations), "
+        "(SELECT COALESCE(MAX(id), 0) FROM organization_ranks)");
+    int32_t maxOrgId = (maxRes.ok() && maxRes.rowCount() > 0) ? maxRes.getInt32(0, 0) : 0;
+    int32_t maxRankId = (maxRes.ok() && maxRes.rowCount() > 0) ? maxRes.getInt32(0, 1) : 0;
+
     out["ok"] = true;
     out["realm_id"] = realmId;
+    out["max_org_id"] = maxOrgId;
+    out["max_rank_id"] = maxRankId;
     out["organizations"] = orgs;
+    out["rows"] = orgs;
+    out["ranks"] = ranks;
     return out;
 }
 

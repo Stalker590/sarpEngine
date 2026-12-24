@@ -337,9 +337,11 @@ Json::Value AuthRbacService::ListRoles()
     Json::Value out;
     core::ScopedPgConn conn;
     auto res = conn.execSimple(
-        "SELECT id, name, level, is_root, is_system, chat_color_hex FROM admin_roles ORDER BY level DESC, id ASC");
+        "SELECT id, name, level, is_root, is_system, chat_color_hex, COALESCE(created_by_account_id, 0) AS created_by_account_id "
+        "FROM admin_roles ORDER BY level DESC, id ASC");
 
     Json::Value arr(Json::arrayValue);
+    Json::Value flatPerms(Json::arrayValue);
     for (int i = 0; i < res.rowCount(); ++i)
     {
         Json::Value r;
@@ -347,9 +349,10 @@ Json::Value AuthRbacService::ListRoles()
         r["id"] = roleId;
         r["name"] = res.getString(i, 1);
         r["level"] = res.getInt32(i, 2);
-        r["is_root"] = res.getBool(i, 3);
-        r["is_system"] = res.getBool(i, 4);
+        r["is_root"] = res.getBool(i, 3) ? 1 : 0;
+        r["is_system"] = res.getBool(i, 4) ? 1 : 0;
         r["chat_color_hex"] = res.getString(i, 5);
+        r["created_by_account_id"] = static_cast<Json::Int64>(res.getInt64(i, 6));
 
         auto pRes = conn.execParams(
             "SELECT permission_key, is_allowed FROM admin_role_permissions WHERE role_id = $1",
@@ -357,13 +360,21 @@ Json::Value AuthRbacService::ListRoles()
         Json::Value perms(Json::objectValue);
         for (int j = 0; j < pRes.rowCount(); ++j)
         {
-            perms[pRes.getString(j, 0)] = pRes.getBool(j, 1);
+            std::string pKey = pRes.getString(j, 0);
+            bool allowed = pRes.getBool(j, 1);
+            perms[pKey] = allowed;
+            Json::Value fp;
+            fp["role_id"] = roleId;
+            fp["permission_key"] = pKey;
+            fp["is_allowed"] = allowed ? 1 : 0;
+            flatPerms.append(fp);
         }
         r["permissions"] = perms;
         arr.append(r);
     }
     out["ok"] = true;
     out["roles"] = arr;
+    out["permissions"] = flatPerms;
     return out;
 }
 

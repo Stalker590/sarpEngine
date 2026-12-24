@@ -32,3 +32,6 @@
 ## Phase 3: Drogon REST/JSON Controllers & Multi-Game Bridge Contract
 - [x] **3.1. Unified REST API Controllers (`src/controllers/api_controllers.cpp`)**
   - Expose all `/api/v1/...` endpoints with `X-Bridge-Secret`, `Authorization: Bearer <JWT>`, and `X-Realm-Id` isolation, compiling cleanly with `0 errors, 0 warnings`.
+- [x] **3.2. Unbuffered Container Telemetry & Full Live Pawn Persistence Wiring (`src/main.cpp`, `include/drogon/drogon.h`, `src/core/db_pool.cpp`, `src/controllers/api_controllers.cpp`)**
+  - Configure unbuffered `stdout`/`stderr` (`_IONBF` / `std::unitbuf`) for live startup diagnostics, PostgreSQL pool health, and HTTP access/error telemetry in `docker logs sarp-engine`.
+  - Extend `/api/v1/*` persistence endpoints (`auth`, `admin`, `characters`, `storages`, `economy`, `ports`, `logistics`, `banking`, `organizations`, `justice`, `properties`, `vehicles`, `telecom`, `forensics`) for 100% live PostgreSQL-backed `open.mp` (`sa_main`) bridge execution.
