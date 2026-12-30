@@ -36,6 +36,7 @@ enum HttpMethod
     Get = 0,
     Post,
     Put,
+    Patch,
     Delete,
     Options,
     Invalid
@@ -406,6 +407,7 @@ private:
             case Get: return "GET";
             case Post: return "POST";
             case Put: return "PUT";
+            case Patch: return "PATCH";
             case Delete: return "DELETE";
             case Options: return "OPTIONS";
             default: return "INVALID";
@@ -506,6 +508,7 @@ private:
         if (methodStr == "GET") req->setMethod(Get);
         else if (methodStr == "POST") req->setMethod(Post);
         else if (methodStr == "PUT") req->setMethod(Put);
+        else if (methodStr == "PATCH") req->setMethod(Patch);
         else if (methodStr == "DELETE") req->setMethod(Delete);
         else if (methodStr == "OPTIONS") req->setMethod(Options);
         else req->setMethod(Invalid);

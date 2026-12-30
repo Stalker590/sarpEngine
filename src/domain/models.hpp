@@ -132,14 +132,18 @@ struct InteriorPreset
     std::string presetCode;
     std::string displayName;
     std::string recommendedPropType;
+    std::string category;
+    int32_t interiorId{0};
     double intX{0.0};
     double intY{0.0};
     double intZ{0.0};
+    double spawnAngle{0.0};
     std::string interiorCode;
 };
 
 const std::vector<InteriorPreset> &GetInteriorPresets();
 const InteriorPreset *FindInteriorPreset(const std::string &presetCode);
+std::string GetLocalizedRoleDisplayName(int32_t roleId);
 const std::vector<std::string> &GetAll41SkillColumns();
 bool IsValidSkillColumn(const std::string &skillName);
 

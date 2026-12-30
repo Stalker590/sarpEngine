@@ -129,6 +129,35 @@ public:
         int64_t charId,
         int32_t propertyId);
 
+    static Json::Value ConfigurePropertyGarage(
+        const std::string &realmId,
+        int64_t actorAccountId,
+        int64_t actorCharId,
+        int32_t propertyId,
+        const std::string &action,
+        double garageX,
+        double garageY,
+        double garageZ,
+        double garageAngle,
+        const std::string &garageInteriorCode,
+        int32_t garageDimensionId,
+        int32_t garageCapacity,
+        bool garageIsLocked,
+        double garageExitX,
+        double garageExitY,
+        double garageExitZ);
+
+    static Json::Value GetInteriorCatalog(const std::string &categoryFilter);
+
+    static Json::Value AssignPropertyOwner(
+        const std::string &realmId,
+        int64_t adminAccountId,
+        int32_t propertyId,
+        const std::string &ownership,
+        int32_t ownerPlayerId,
+        int64_t ownerCharId,
+        int32_t ownerOrgId);
+
     // 5. Vehicles, Physical Keys, Fuel Grades, Theft & Chop Shops
     static Json::Value CreateVehicle(
         const std::string &realmId,

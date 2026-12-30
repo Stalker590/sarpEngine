@@ -266,7 +266,8 @@ Json::Value CharacterService::CreateCharacter(
     out["age"] = domain::CalculateCharacterAge(kInitialLevel);
     out["role_id"] = roleId;
     out["role_code"] = role->codeName;
-    out["role_name"] = role->displayName;
+    out["role_name"] = domain::GetLocalizedRoleDisplayName(roleId);
+    out["role_display_name"] = domain::GetLocalizedRoleDisplayName(roleId);
     out["citizenship"] = role->citizenship;
     out["ssn"] = ssn;
     out["iban"] = iban;
@@ -366,7 +367,8 @@ Json::Value CharacterService::GetCharacterProfile(
     if (const auto *role = domain::FindRoleTemplate(roleId))
     {
         out["role_code"] = role->codeName;
-        out["role_name"] = role->displayName;
+        out["role_name"] = domain::GetLocalizedRoleDisplayName(roleId);
+        out["role_display_name"] = domain::GetLocalizedRoleDisplayName(roleId);
         out["perk_flags"] = static_cast<Json::UInt64>(role->perkFlags);
     }
     out["level"] = level;

@@ -240,7 +240,8 @@ void CoreApiController::roleTemplates(const drogon::HttpRequestPtr &, std::funct
         Json::Value item;
         item["role_id"] = r.roleId;
         item["code_name"] = r.codeName;
-        item["display_name"] = r.displayName;
+        item["display_name"] = domain::GetLocalizedRoleDisplayName(r.roleId);
+        item["display_name_en"] = r.displayName;
         item["citizenship"] = r.citizenship;
         item["start_cash_usd"] = static_cast<Json::Int64>(r.startCashUsd);
         item["start_bank_usd"] = static_cast<Json::Int64>(r.startBankUsd);
@@ -4003,7 +4004,9 @@ void CoreApiController::propertiesList(const drogon::HttpRequestPtr &req, std::f
         "COALESCE(owner_org_id, 0) AS owner_org, interior_preset_code, purchase_price_usd, "
         "rent_per_day_usd, utility_debt_usd, utilities_active, lock_level, is_locked, "
         "storage_id, garage_capacity, ext_x, ext_y, ext_z, int_x, int_y, int_z, "
-        "interior_code, dimension_id, garage_x, garage_y, garage_z, garage_a "
+        "interior_code, dimension_id, garage_x, garage_y, garage_z, garage_a, "
+        "garage_enabled, garage_angle, garage_interior_code, garage_dimension_id, "
+        "garage_is_locked, garage_exit_x, garage_exit_y, garage_exit_z "
         "FROM properties WHERE realm_id = $1 ORDER BY id ASC",
         {ctx.realmId});
 
@@ -4041,6 +4044,14 @@ void CoreApiController::propertiesList(const drogon::HttpRequestPtr &req, std::f
         p["garage_y"] = res.getDouble(i, 24);
         p["garage_z"] = res.getDouble(i, 25);
         p["garage_a"] = res.getDouble(i, 26);
+        p["garage_enabled"] = res.getBool(i, 27) ? 1 : 0;
+        p["garage_angle"] = res.getDouble(i, 28);
+        p["garage_interior_code"] = res.getString(i, 29);
+        p["garage_dimension_id"] = res.getInt32(i, 30);
+        p["garage_is_locked"] = res.getBool(i, 31) ? 1 : 0;
+        p["garage_exit_x"] = res.getDouble(i, 32);
+        p["garage_exit_y"] = res.getDouble(i, 33);
+        p["garage_exit_z"] = res.getDouble(i, 34);
         rows.append(p);
     }
 
@@ -4228,6 +4239,14 @@ void CoreApiController::propertiesSave(const drogon::HttpRequestPtr &req, std::f
     if (b.isMember("garage_y")) addParam("garage_y", std::to_string(b["garage_y"].asDouble()));
     if (b.isMember("garage_z")) addParam("garage_z", std::to_string(b["garage_z"].asDouble()));
     if (b.isMember("garage_a")) addParam("garage_a", std::to_string(b["garage_a"].asDouble()));
+    if (b.isMember("garage_enabled")) addParam("garage_enabled", b["garage_enabled"].asBool() ? "TRUE" : "FALSE");
+    if (b.isMember("garage_angle")) addParam("garage_angle", std::to_string(b["garage_angle"].asDouble()));
+    if (b.isMember("garage_interior_code")) addParam("garage_interior_code", b["garage_interior_code"].asString());
+    if (b.isMember("garage_dimension_id")) addParam("garage_dimension_id", std::to_string(b["garage_dimension_id"].asInt()));
+    if (b.isMember("garage_is_locked")) addParam("garage_is_locked", b["garage_is_locked"].asBool() ? "TRUE" : "FALSE");
+    if (b.isMember("garage_exit_x")) addParam("garage_exit_x", std::to_string(b["garage_exit_x"].asDouble()));
+    if (b.isMember("garage_exit_y")) addParam("garage_exit_y", std::to_string(b["garage_exit_y"].asDouble()));
+    if (b.isMember("garage_exit_z")) addParam("garage_exit_z", std::to_string(b["garage_exit_z"].asDouble()));
 
     bool ok = true;
     if (!sets.empty())
@@ -4301,6 +4320,60 @@ void CoreApiController::propertiesPaybills(const drogon::HttpRequestPtr &req, st
         ctx.realmId,
         b.get("char_id", static_cast<Json::Int64>(ctx.charId)).asInt64(),
         b.get("property_id", 0).asInt());
+    sendJson(cb, res);
+}
+
+void CoreApiController::propertiesGarage(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb)
+{
+    Json::Value b = parseBody(req);
+    core::RequestAuthContext ctx;
+    if (!requireAuth(req, b, ctx, cb)) return;
+
+    Json::Value res = services::WorldService::ConfigurePropertyGarage(
+        ctx.realmId,
+        b.get("actor_account_id", static_cast<Json::Int64>(ctx.accountId)).asInt64(),
+        b.get("actor_char_id", static_cast<Json::Int64>(ctx.charId)).asInt64(),
+        b.get("property_id", b.get("id", 0).asInt()).asInt(),
+        b.get("action", "set").asString(),
+        b.get("garage_x", 0.0).asDouble(),
+        b.get("garage_y", 0.0).asDouble(),
+        b.get("garage_z", 0.0).asDouble(),
+        b.get("garage_angle", b.get("garage_a", 0.0).asDouble()).asDouble(),
+        b.get("garage_interior_code", "INT_GARAGE_SMALL").asString(),
+        b.get("garage_dimension_id", 0).asInt(),
+        b.get("garage_capacity", 2).asInt(),
+        b.get("garage_is_locked", true).asBool(),
+        b.get("garage_exit_x", 0.0).asDouble(),
+        b.get("garage_exit_y", 0.0).asDouble(),
+        b.get("garage_exit_z", 0.0).asDouble());
+    sendJson(cb, res);
+}
+
+void CoreApiController::propertiesInteriors(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb)
+{
+    Json::Value b(Json::objectValue);
+    core::RequestAuthContext ctx;
+    if (!requireAuth(req, b, ctx, cb)) return;
+
+    std::string category = req->getParameter("category");
+    Json::Value res = services::WorldService::GetInteriorCatalog(category);
+    sendJson(cb, res);
+}
+
+void CoreApiController::propertiesOwner(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb)
+{
+    Json::Value b = parseBody(req);
+    core::RequestAuthContext ctx;
+    if (!requireAuth(req, b, ctx, cb)) return;
+
+    Json::Value res = services::WorldService::AssignPropertyOwner(
+        ctx.realmId,
+        b.get("admin_account_id", static_cast<Json::Int64>(ctx.accountId)).asInt64(),
+        b.get("property_id", b.get("id", 0).asInt()).asInt(),
+        b.get("ownership", "PRIVATE").asString(),
+        b.get("owner_player_id", -1).asInt(),
+        b.get("owner_char_id", 0).asInt64(),
+        b.get("owner_org_id", 0).asInt());
     sendJson(cb, res);
 }
 

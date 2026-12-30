@@ -547,7 +547,24 @@ CREATE TABLE IF NOT EXISTS properties (
     garage_x                DOUBLE PRECISION NOT NULL DEFAULT 0.0,
     garage_y                DOUBLE PRECISION NOT NULL DEFAULT 0.0,
     garage_z                DOUBLE PRECISION NOT NULL DEFAULT 0.0,
-    garage_a                DOUBLE PRECISION NOT NULL DEFAULT 0.0
+    garage_a                DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    garage_enabled          BOOLEAN NOT NULL DEFAULT FALSE,
+    garage_angle            DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    garage_interior_code    VARCHAR(48) NOT NULL DEFAULT 'INT_GARAGE_SMALL',
+    garage_dimension_id     INTEGER NOT NULL DEFAULT 0,
+    garage_is_locked        BOOLEAN NOT NULL DEFAULT TRUE,
+    garage_exit_x           DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    garage_exit_y           DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    garage_exit_z           DOUBLE PRECISION NOT NULL DEFAULT 0.0
+);
+
+CREATE TABLE IF NOT EXISTS role_display_localization (
+    role_id         INTEGER PRIMARY KEY,
+    code_name       VARCHAR(48) NOT NULL UNIQUE,
+    locale          VARCHAR(12) NOT NULL DEFAULT 'uk',
+    display_name    VARCHAR(96) NOT NULL,
+    subtitle        VARCHAR(96) NOT NULL DEFAULT '',
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_prop_realm ON properties (realm_id, ownership);

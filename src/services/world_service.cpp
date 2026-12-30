@@ -1367,6 +1367,286 @@ Json::Value WorldService::PayPropertyUtilityBills(
     return out;
 }
 
+Json::Value WorldService::ConfigurePropertyGarage(
+    const std::string &realmId,
+    int64_t actorAccountId,
+    int64_t actorCharId,
+    int32_t propertyId,
+    const std::string &action,
+    double garageX,
+    double garageY,
+    double garageZ,
+    double garageAngle,
+    const std::string &garageInteriorCode,
+    int32_t garageDimensionId,
+    int32_t garageCapacity,
+    bool garageIsLocked,
+    double garageExitX,
+    double garageExitY,
+    double garageExitZ)
+{
+    Json::Value out;
+    if (propertyId <= 0)
+    {
+        out["ok"] = false;
+        out["error"] = "INVALID_PROPERTY_ID";
+        return out;
+    }
+
+    core::ScopedPgConn conn;
+    core::PgTransaction tx(conn);
+
+    auto pRes = conn.execParams(
+        "SELECT id, COALESCE(owner_char_id, 0), garage_dimension_id, garage_capacity "
+        "FROM properties WHERE id = $1 AND realm_id = $2 FOR UPDATE",
+        {std::to_string(propertyId), realmId});
+    if (!pRes.ok() || pRes.rowCount() == 0)
+    {
+        out["ok"] = false;
+        out["error"] = "PROPERTY_NOT_FOUND";
+        return out;
+    }
+
+    int64_t ownerCharId = pRes.getInt64(0, 1, 0);
+    bool isAdmin = (actorAccountId > 0) && AuthRbacService::HasPermission(actorAccountId, "ADMIN_PERM_PROP_EDIT");
+    bool isOwner = (actorCharId > 0 && ownerCharId > 0 && ownerCharId == actorCharId);
+    if (!isAdmin && !isOwner)
+    {
+        core::WriteAuditLog(
+            conn, realmId, actorCharId > 0 ? std::optional<int64_t>(actorCharId) : std::nullopt,
+            actorAccountId > 0 ? std::optional<int64_t>(actorAccountId) : std::nullopt,
+            std::nullopt, std::nullopt,
+            "PROP_GARAGE_DENIED", "CHAR_" + std::to_string(actorCharId),
+            "PROPERTY_" + std::to_string(propertyId), std::nullopt, 0,
+            "Denied garage configuration action=" + action);
+        tx.commit();
+        out["ok"] = false;
+        out["error"] = "PERMISSION_DENIED";
+        return out;
+    }
+
+    if (action == "delete")
+    {
+        (void)conn.execParams(
+            "UPDATE properties SET "
+            "garage_enabled = FALSE, garage_x = 0.0, garage_y = 0.0, garage_z = 0.0, "
+            "garage_a = 0.0, garage_angle = 0.0, garage_exit_x = 0.0, garage_exit_y = 0.0, garage_exit_z = 0.0 "
+            "WHERE id = $1 AND realm_id = $2",
+            {std::to_string(propertyId), realmId});
+        (void)conn.execParams(
+            "UPDATE vehicles SET in_garage_property_id = NULL "
+            "WHERE in_garage_property_id = $1 AND realm_id = $2",
+            {std::to_string(propertyId), realmId});
+
+        core::WriteAuditLog(
+            conn, realmId, actorCharId > 0 ? std::optional<int64_t>(actorCharId) : std::nullopt,
+            actorAccountId > 0 ? std::optional<int64_t>(actorAccountId) : std::nullopt,
+            std::nullopt, std::nullopt,
+            "PROP_GARAGE_DELETE", "ACTOR_" + std::to_string(actorAccountId),
+            "PROPERTY_" + std::to_string(propertyId), std::nullopt, 0,
+            "Deleted standalone garage anchor and unbound parked vehicles");
+
+        tx.commit();
+        out["ok"] = true;
+        out["property_id"] = propertyId;
+        out["garage_enabled"] = false;
+        return out;
+    }
+
+    std::string resolvedInterior = garageInteriorCode.empty() ? "INT_GARAGE_SMALL" : garageInteriorCode;
+    if (domain::FindInteriorPreset(resolvedInterior) == nullptr)
+    {
+        resolvedInterior = "INT_GARAGE_SMALL";
+    }
+    int32_t clampedCap = std::clamp(garageCapacity, 1, 10);
+    int32_t resolvedDim = (garageDimensionId > 0) ? garageDimensionId : (20000 + propertyId);
+    double exitX = (garageExitX != 0.0 || garageExitY != 0.0) ? garageExitX : garageX;
+    double exitY = (garageExitX != 0.0 || garageExitY != 0.0) ? garageExitY : garageY;
+    double exitZ = (garageExitX != 0.0 || garageExitY != 0.0) ? garageExitZ : garageZ;
+
+    auto upd = conn.execParams(
+        "UPDATE properties SET "
+        "garage_enabled = TRUE, garage_x = $1, garage_y = $2, garage_z = $3, "
+        "garage_a = $4, garage_angle = $4, garage_interior_code = $5, "
+        "garage_dimension_id = $6, garage_capacity = $7, garage_is_locked = $8, "
+        "garage_exit_x = $9, garage_exit_y = $10, garage_exit_z = $11 "
+        "WHERE id = $12 AND realm_id = $13",
+        {std::to_string(garageX),
+         std::to_string(garageY),
+         std::to_string(garageZ),
+         std::to_string(garageAngle),
+         resolvedInterior,
+         std::to_string(resolvedDim),
+         std::to_string(clampedCap),
+         garageIsLocked ? "TRUE" : "FALSE",
+         std::to_string(exitX),
+         std::to_string(exitY),
+         std::to_string(exitZ),
+         std::to_string(propertyId),
+         realmId});
+    if (!upd.ok())
+    {
+        out["ok"] = false;
+        out["error"] = "GARAGE_UPDATE_FAILED";
+        out["details"] = upd.errorMessage();
+        return out;
+    }
+
+    core::WriteAuditLog(
+        conn, realmId, actorCharId > 0 ? std::optional<int64_t>(actorCharId) : std::nullopt,
+        actorAccountId > 0 ? std::optional<int64_t>(actorAccountId) : std::nullopt,
+        std::nullopt, std::nullopt,
+        "PROP_GARAGE_SAVE", "ACTOR_" + std::to_string(actorAccountId),
+        "PROPERTY_" + std::to_string(propertyId), std::nullopt, clampedCap,
+        "Configured standalone garage preset=" + resolvedInterior + " vw=" + std::to_string(resolvedDim));
+
+    tx.commit();
+    out["ok"] = true;
+    out["property_id"] = propertyId;
+    out["garage_enabled"] = true;
+    out["garage_interior_code"] = resolvedInterior;
+    out["garage_dimension_id"] = resolvedDim;
+    out["garage_capacity"] = clampedCap;
+    out["garage_is_locked"] = garageIsLocked;
+    out["garage_x"] = garageX;
+    out["garage_y"] = garageY;
+    out["garage_z"] = garageZ;
+    out["garage_angle"] = garageAngle;
+    out["garage_exit_x"] = exitX;
+    out["garage_exit_y"] = exitY;
+    out["garage_exit_z"] = exitZ;
+    return out;
+}
+
+Json::Value WorldService::GetInteriorCatalog(const std::string &categoryFilter)
+{
+    Json::Value out;
+    Json::Value rows(Json::arrayValue);
+    for (const auto &p : domain::GetInteriorPresets())
+    {
+        if (!categoryFilter.empty() && p.category != categoryFilter)
+        {
+            continue;
+        }
+        Json::Value item;
+        item["code_name"] = p.presetCode;
+        item["display_name"] = p.displayName;
+        item["recommended_prop_type"] = p.recommendedPropType;
+        item["category"] = p.category;
+        item["interior_id"] = p.interiorId;
+        item["spawn_x"] = p.intX;
+        item["spawn_y"] = p.intY;
+        item["spawn_z"] = p.intZ;
+        item["spawn_angle"] = p.spawnAngle;
+        rows.append(item);
+    }
+    out["ok"] = true;
+    out["count"] = static_cast<int>(rows.size());
+    out["interiors"] = rows;
+    out["rows"] = rows;
+    return out;
+}
+
+Json::Value WorldService::AssignPropertyOwner(
+    const std::string &realmId,
+    int64_t adminAccountId,
+    int32_t propertyId,
+    const std::string &ownership,
+    int32_t ownerPlayerId,
+    int64_t ownerCharId,
+    int32_t ownerOrgId)
+{
+    Json::Value out;
+    core::ScopedPgConn conn;
+    core::PgTransaction tx(conn);
+
+    if (!AuthRbacService::HasPermission(adminAccountId, "ADMIN_PERM_PROP_EDIT"))
+    {
+        core::WriteAuditLog(
+            conn, realmId, std::nullopt, adminAccountId, std::nullopt, std::nullopt,
+            "PROP_OWNER_DENIED", "ADMIN_" + std::to_string(adminAccountId),
+            "PROPERTY_" + std::to_string(propertyId), std::nullopt, 0,
+            "Missing ADMIN_PERM_PROP_EDIT");
+        tx.commit();
+        out["ok"] = false;
+        out["error"] = "ADMIN_DENIED_MISSING_PROP_EDIT";
+        return out;
+    }
+
+    if (propertyId <= 0)
+    {
+        out["ok"] = false;
+        out["error"] = "INVALID_PROPERTY_ID";
+        return out;
+    }
+
+    // Accept runtime player ID 0 (strictly reject < 0 for PRIVATE ownership)
+    if (ownership == "PRIVATE" && (ownerPlayerId < 0 || ownerCharId <= 0))
+    {
+        core::WriteAuditLog(
+            conn, realmId, std::nullopt, adminAccountId, std::nullopt, std::nullopt,
+            "PROP_OWNER_DENIED", "ADMIN_" + std::to_string(adminAccountId),
+            "PROPERTY_" + std::to_string(propertyId), std::nullopt, ownerPlayerId,
+            "Rejected invalid private owner assignment (player_id=" + std::to_string(ownerPlayerId) + ")");
+        tx.commit();
+        out["ok"] = false;
+        out["error"] = "INVALID_OWNER_TARGET";
+        return out;
+    }
+
+    auto pRes = conn.execParams(
+        "SELECT id FROM properties WHERE id = $1 AND realm_id = $2 FOR UPDATE",
+        {std::to_string(propertyId), realmId});
+    if (!pRes.ok() || pRes.rowCount() == 0)
+    {
+        out["ok"] = false;
+        out["error"] = "PROPERTY_NOT_FOUND";
+        return out;
+    }
+
+    std::optional<std::string> charParam = std::nullopt;
+    std::optional<std::string> orgParam = std::nullopt;
+    std::string finalOwnership = ownership.empty() ? "PRIVATE" : ownership;
+    if (finalOwnership == "PRIVATE")
+    {
+        charParam = std::to_string(ownerCharId);
+    }
+    else if (finalOwnership == "ORG_OWNED" && ownerOrgId > 0)
+    {
+        orgParam = std::to_string(ownerOrgId);
+    }
+
+    auto upd = conn.execParams(
+        "UPDATE properties SET ownership = $1, owner_char_id = $2, owner_org_id = $3 "
+        "WHERE id = $4 AND realm_id = $5",
+        {finalOwnership, charParam, orgParam, std::to_string(propertyId), realmId});
+    if (!upd.ok())
+    {
+        out["ok"] = false;
+        out["error"] = "PROPERTY_OWNER_UPDATE_FAILED";
+        out["details"] = upd.errorMessage();
+        return out;
+    }
+
+    core::WriteAuditLog(
+        conn, realmId, std::nullopt, adminAccountId,
+        ownerCharId > 0 ? std::optional<int64_t>(ownerCharId) : std::nullopt,
+        std::nullopt,
+        "PROP_SET_OWNER", "ADMIN_" + std::to_string(adminAccountId),
+        "PROPERTY_" + std::to_string(propertyId), std::nullopt, ownerCharId,
+        "Assigned property ownership=" + finalOwnership + " player_id=" + std::to_string(ownerPlayerId) +
+            " char_id=" + std::to_string(ownerCharId));
+
+    tx.commit();
+    out["ok"] = true;
+    out["property_id"] = propertyId;
+    out["ownership"] = finalOwnership;
+    out["owner_player_id"] = ownerPlayerId;
+    out["owner_char_id"] = static_cast<Json::Int64>(ownerCharId);
+    out["owner_org_id"] = ownerOrgId;
+    return out;
+}
+
 Json::Value WorldService::CreateVehicle(
     const std::string &realmId,
     const std::string &modelCode,

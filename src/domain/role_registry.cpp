@@ -40,29 +40,99 @@ bool IsValidSkillColumn(const std::string &skillName)
 const std::vector<InteriorPreset> &GetInteriorPresets()
 {
     static const std::vector<InteriorPreset> kPresets = {
-        {"INT_TRAILER_BASIC",        "Rusty Desert Trailer",            "TRAILER",    244.41, 305.03, 999.14,  "INT_TRAILER_BASIC"},
-        {"INT_TRAILER_CLEAN",        "Renovated Mobile Home",           "TRAILER",    226.30, 1240.00, 1082.14,"INT_TRAILER_CLEAN"},
-        {"INT_APT_STUDIO",           "Economy Studio Apartment",        "APARTMENT",  2233.69,-1115.26,1050.88,"INT_APT_STUDIO"},
-        {"INT_APT_LOW",              "Ganton Low-Rise Apartment",       "APARTMENT",  2365.22,-1135.59,1050.88,"INT_APT_LOW"},
-        {"INT_APT_MEDIUM",           "Downtown Two-Bedroom Suite",      "APARTMENT",  2260.76,-1210.45,1049.02,"INT_APT_MEDIUM"},
-        {"INT_APT_LUXURY",           "Temple Luxury Penthouse",         "APARTMENT",  2317.82,-1026.75,1050.21,"INT_APT_LUXURY"},
-        {"INT_HOUSE_RYDER",          "Ganton Bungalow (Ryder Style)",   "HOUSE",      2468.84,-1698.36,1013.51,"INT_HOUSE_RYDER"},
-        {"INT_HOUSE_SWEET",          "Grove Family House (Sweet Style)","HOUSE",      2527.02,-1679.21,1015.50,"INT_HOUSE_SWEET"},
-        {"INT_HOUSE_SUBURBAN",       "Suburban Family Residence",       "HOUSE",      2196.79,-1204.35,1049.02,"INT_HOUSE_SUBURBAN"},
-        {"INT_HOUSE_COLONEL",        "Colonel Fuhrberger Residence",    "HOUSE",      2807.62,-1174.10,1025.57,"INT_HOUSE_COLONEL"},
-        {"INT_HOUSE_VICTORIAN",      "San Fierro Victorian Townhouse",  "HOUSE",      2308.79,-1212.88,1049.02,"INT_HOUSE_VICTORIAN"},
-        {"INT_MANSION_MADD_DOGG",    "Madd Dogg Vinewood Mansion",      "MANSION",    1261.11,-785.40, 1091.91,"INT_MANSION_MADD_DOGG"},
-        {"INT_MANSION_EXECUTIVE",    "Mulholland Executive Estate",     "MANSION",    2324.42,-1149.55,1050.71,"INT_MANSION_EXECUTIVE"},
-        {"INT_COMM_247_STORE",       "24/7 Retail Storefront",          "COMMERCIAL", -25.88, -185.87, 1003.55,"INT_COMM_247_STORE"},
-        {"INT_COMM_BAR_LOUNGE",      "Neighborhood Bar & Lounge",       "COMMERCIAL", 501.98, -69.15,  998.76, "INT_COMM_BAR_LOUNGE"},
-        {"INT_COMM_OFFICE_SUITE",    "Corporate Executive Office",      "COMMERCIAL", 1494.33,1304.94, 1093.29,"INT_COMM_OFFICE_SUITE"},
-        {"INT_WAREHOUSE_SMALL",      "Small Storage Depot",             "WAREHOUSE",  1412.64,-1.79,   1000.92,"INT_WAREHOUSE_SMALL"},
-        {"INT_WAREHOUSE_INDUSTRIAL", "Heavy Freight Warehouse",         "WAREHOUSE",  1302.52,-1.79,   1001.03,"INT_WAREHOUSE_INDUSTRIAL"},
-        {"INT_GARAGE_PRIVATE",       "Private 4-Car Garage Bay",        "GARAGE",     617.53, -124.21, 997.99, "INT_GARAGE_PRIVATE"},
-        {"INT_LSPD_HQ",              "LSPD Central Precinct Command",   "ORG_HQ",     246.78, 63.90,   1003.64,"INT_LSPD_HQ"},
-        {"INT_SFPD_HQ",              "SFPD Metropolitan Headquarters",  "ORG_HQ",     246.37, 109.25,  1003.22,"INT_SFPD_HQ"},
-        {"INT_LVPD_HQ",              "LVPD Tactical Precinct",          "ORG_HQ",     288.74, 169.35,  1007.17,"INT_LVPD_HQ"},
-        {"INT_FBI_COMMAND",          "Federal Command & Operations Hub","ORG_HQ",     238.66, 139.35,  1003.02,"INT_FBI_COMMAND"}
+        // RESIDENTIAL (Trailers, Apartments, Safehouses, Houses, Mansions)
+        {"INT_TRAILER_BASIC",        "Rusty Desert Trailer",             "TRAILER",    "RESIDENTIAL", 1,  244.41,   305.03,   999.14,  270.0, "INT_TRAILER_BASIC"},
+        {"INT_TRAILER_CLEAN",        "Renovated Mobile Home",            "TRAILER",    "RESIDENTIAL", 2,  226.30,  1240.00,  1082.14,   90.0, "INT_TRAILER_CLEAN"},
+        {"INT_APT_STUDIO",           "Economy Studio Apartment",         "APARTMENT",  "RESIDENTIAL", 5, 2233.69, -1115.26,  1050.88,    0.0, "INT_APT_STUDIO"},
+        {"INT_APT_LOW",              "Ganton Low-Rise Apartment",        "APARTMENT",  "RESIDENTIAL", 8, 2365.22, -1135.59,  1050.88,    0.0, "INT_APT_LOW"},
+        {"INT_APT_MEDIUM",           "Downtown Two-Bedroom Suite",       "APARTMENT",  "RESIDENTIAL", 10,2260.76, -1210.45,  1049.02,   90.0, "INT_APT_MEDIUM"},
+        {"INT_APT_LUXURY",           "Temple Luxury Penthouse",          "APARTMENT",  "RESIDENTIAL", 6, 2317.82, -1026.75,  1050.21,    0.0, "INT_APT_LUXURY"},
+        {"INT_HOUSE_RYDER",          "Ganton Bungalow (Ryder)",          "HOUSE",      "RESIDENTIAL", 2, 2468.84, -1698.36,  1013.51,   90.0, "INT_HOUSE_RYDER"},
+        {"INT_HOUSE_SWEET",          "Grove Family House (Sweet)",       "HOUSE",      "RESIDENTIAL", 1, 2527.02, -1679.21,  1015.50,  270.0, "INT_HOUSE_SWEET"},
+        {"INT_HOUSE_CJ",             "Johnson Family House",             "HOUSE",      "RESIDENTIAL", 3, 2496.05, -1692.92,  1014.74,  180.0, "INT_HOUSE_CJ"},
+        {"INT_HOUSE_SUBURBAN",       "Suburban Family Residence",        "HOUSE",      "RESIDENTIAL", 6, 2196.79, -1204.35,  1049.02,   90.0, "INT_HOUSE_SUBURBAN"},
+        {"INT_HOUSE_COLONEL",        "Colonel Fuhrberger Residence",     "HOUSE",      "RESIDENTIAL", 8, 2807.62, -1174.10,  1025.57,    0.0, "INT_HOUSE_COLONEL"},
+        {"INT_HOUSE_VICTORIAN",      "San Fierro Victorian Townhouse",   "HOUSE",      "RESIDENTIAL", 5, 2308.79, -1212.88,  1049.02,    0.0, "INT_HOUSE_VICTORIAN"},
+        {"INT_HOUSE_SAFEHOUSE_1",    "Hashbury Safehouse",               "HOUSE",      "RESIDENTIAL", 1,  223.04,  1287.08,  1082.14,    0.0, "INT_HOUSE_SAFEHOUSE_1"},
+        {"INT_HOUSE_SAFEHOUSE_2",    "Redsands West Safehouse",          "HOUSE",      "RESIDENTIAL", 4,  260.98,  1284.30,  1080.26,    0.0, "INT_HOUSE_SAFEHOUSE_2"},
+        {"INT_HOUSE_SAFEHOUSE_3",    "Prickle Pine Safehouse",           "HOUSE",      "RESIDENTIAL", 5,  226.78,  1114.29,  1080.99,  270.0, "INT_HOUSE_SAFEHOUSE_3"},
+        {"INT_HOUSE_SAFEHOUSE_4",    "Verdant Bluffs Safehouse",         "HOUSE",      "RESIDENTIAL", 15, 295.14,  1472.26,  1080.26,    0.0, "INT_HOUSE_SAFEHOUSE_4"},
+        {"INT_HOUSE_SAFEHOUSE_5",    "El Corona Safehouse",              "HOUSE",      "RESIDENTIAL", 15, 328.05,  1477.73,  1084.44,    0.0, "INT_HOUSE_SAFEHOUSE_5"},
+        {"INT_HOUSE_SAFEHOUSE_6",    "Willowfield Safehouse",            "HOUSE",      "RESIDENTIAL", 15, 387.22,  1471.73,  1080.19,   90.0, "INT_HOUSE_SAFEHOUSE_6"},
+        {"INT_HOUSE_DENISE",         "Denise Bedroom Suite",             "HOUSE",      "RESIDENTIAL", 1,  245.23,   304.76,   999.15,  270.0, "INT_HOUSE_DENISE"},
+        {"INT_HOUSE_MILLIE",         "Millie Luxury Suite",              "HOUSE",      "RESIDENTIAL", 6,  346.87,   309.26,   999.16,  270.0, "INT_HOUSE_MILLIE"},
+        {"INT_HOUSE_KATIE",          "Katie San Fierro House",           "HOUSE",      "RESIDENTIAL", 2,  266.50,   305.00,   999.15,  270.0, "INT_HOUSE_KATIE"},
+        {"INT_HOUSE_JEFFERSON_MOTEL","Jefferson Motel Interior",         "APARTMENT",  "RESIDENTIAL", 15,2216.12, -1150.51,  1025.80,  270.0, "INT_HOUSE_JEFFERSON_MOTEL"},
+        {"INT_MANSION_MADD_DOGG",    "Madd Dogg Vinewood Mansion",       "MANSION",    "RESIDENTIAL", 5, 1261.11,  -785.40,  1091.91,  270.0, "INT_MANSION_MADD_DOGG"},
+        {"INT_MANSION_EXECUTIVE",    "Mulholland Executive Estate",      "MANSION",    "RESIDENTIAL", 12,2324.42, -1149.55,  1050.71,    0.0, "INT_MANSION_EXECUTIVE"},
+        {"INT_MANSION_HOTEL_SUITE",  "V-Rock Luxury Hotel Suite",        "MANSION",    "RESIDENTIAL", 1, 2233.80,  1712.23,  1011.76,  180.0, "INT_MANSION_HOTEL_SUITE"},
+
+        // COMMERCIAL (24/7, Bars, Clubs, Restaurants, Shops, Casinos, Offices)
+        {"INT_COMM_247_STORE",       "24/7 Retail Storefront #1",        "COMMERCIAL", "COMMERCIAL",  18, -25.88,  -185.87,  1003.55,    0.0, "INT_COMM_247_STORE"},
+        {"INT_COMM_247_SUPER",       "24/7 Supermarket #2",              "COMMERCIAL", "COMMERCIAL",  17, -25.13,  -139.07,  1003.55,    0.0, "INT_COMM_247_SUPER"},
+        {"INT_COMM_247_MINI",        "24/7 Mini Mart #3",                "COMMERCIAL", "COMMERCIAL",  16, -25.88,  -139.07,  1003.55,    0.0, "INT_COMM_247_MINI"},
+        {"INT_COMM_247_LARGE",       "24/7 Hypermarket #4",              "COMMERCIAL", "COMMERCIAL",  10,   6.09,   -29.27,  1003.55,    0.0, "INT_COMM_247_LARGE"},
+        {"INT_COMM_BAR_LOUNGE",      "Ten Green Bottles Bar",            "COMMERCIAL", "COMMERCIAL",  11, 501.98,   -69.15,   998.76,  180.0, "INT_COMM_BAR_LOUNGE"},
+        {"INT_COMM_ALHAMBRA_CLUB",   "Alhambra Nightclub",               "COMMERCIAL", "COMMERCIAL",  17, 493.39,   -22.72,  1000.68,    0.0, "INT_COMM_ALHAMBRA_CLUB"},
+        {"INT_COMM_PIG_PEN",         "Pig Pen Strip Lounge",             "COMMERCIAL", "COMMERCIAL",  2, 1204.81,   -11.59,  1000.92,    0.0, "INT_COMM_PIG_PEN"},
+        {"INT_COMM_JIZZY_CLUB",      "Jizzy Pleasure Domes",             "COMMERCIAL", "COMMERCIAL",  3,-2636.69,  1402.42,   906.46,    0.0, "INT_COMM_JIZZY_CLUB"},
+        {"INT_COMM_BURGER_SHOT",     "Burger Shot Diner",                "COMMERCIAL", "COMMERCIAL",  10, 363.41,   -74.57,  1001.51,  315.0, "INT_COMM_BURGER_SHOT"},
+        {"INT_COMM_CLUCKIN_BELL",    "Cluckin Bell Restaurant",          "COMMERCIAL", "COMMERCIAL",  9,  365.67,   -11.61,  1001.85,    0.0, "INT_COMM_CLUCKIN_BELL"},
+        {"INT_COMM_PIZZA_STACK",     "Well Stacked Pizza Co",            "COMMERCIAL", "COMMERCIAL",  5,  372.35,  -133.55,  1001.49,    0.0, "INT_COMM_PIZZA_STACK"},
+        {"INT_COMM_DONUT_SHOP",      "Rusty Browns Donut Shop",          "COMMERCIAL", "COMMERCIAL",  17, 377.15,  -193.30,  1000.64,    0.0, "INT_COMM_DONUT_SHOP"},
+        {"INT_COMM_BINCO",           "Binco Clothing Store",             "COMMERCIAL", "COMMERCIAL",  15, 207.74,  -109.02,  1005.13,    0.0, "INT_COMM_BINCO"},
+        {"INT_COMM_SUBURBAN",        "SubUrban Apparel",                 "COMMERCIAL", "COMMERCIAL",  1,  203.78,   -48.49,  1001.80,    0.0, "INT_COMM_SUBURBAN"},
+        {"INT_COMM_ZIP",             "ZIP Fashion Store",                "COMMERCIAL", "COMMERCIAL",  18, 161.39,   -93.16,  1001.80,    0.0, "INT_COMM_ZIP"},
+        {"INT_COMM_DIDIER_SACHS",    "Didier Sachs Luxury Boutique",     "COMMERCIAL", "COMMERCIAL",  14, 204.33,  -166.69,  1000.52,    0.0, "INT_COMM_DIDIER_SACHS"},
+        {"INT_COMM_VICTIM",          "Victim Designer Store",            "COMMERCIAL", "COMMERCIAL",  5,  226.29,    -7.43,  1002.21,   90.0, "INT_COMM_VICTIM"},
+        {"INT_COMM_PROLAPS",         "ProLaps Sporting Goods",           "COMMERCIAL", "COMMERCIAL",  3,  207.06,  -138.80,  1003.51,    0.0, "INT_COMM_PROLAPS"},
+        {"INT_COMM_AMMUNATION_1",    "Ammu-Nation Standard",             "COMMERCIAL", "COMMERCIAL",  1,  286.15,   -40.64,  1001.52,    0.0, "INT_COMM_AMMUNATION_1"},
+        {"INT_COMM_AMMUNATION_2",    "Ammu-Nation Firing Range",         "COMMERCIAL", "COMMERCIAL",  4,  285.80,   -84.55,  1001.52,    0.0, "INT_COMM_AMMUNATION_2"},
+        {"INT_COMM_AMMUNATION_3",    "Ammu-Nation Compact",              "COMMERCIAL", "COMMERCIAL",  6,  296.92,  -108.07,  1001.52,    0.0, "INT_COMM_AMMUNATION_3"},
+        {"INT_COMM_BARBER",          "Old Reece Barber Shop",            "COMMERCIAL", "COMMERCIAL",  2,  411.63,   -21.43,  1001.80,    0.0, "INT_COMM_BARBER"},
+        {"INT_COMM_TATTOO",          "Hemlock Tattoo Parlor",            "COMMERCIAL", "COMMERCIAL",  16,-204.44,   -26.45,  1002.27,    0.0, "INT_COMM_TATTOO"},
+        {"INT_COMM_SEX_SHOP",        "Adult Novelty Store",              "COMMERCIAL", "COMMERCIAL",  3, -100.37,   -24.93,  1000.72,    0.0, "INT_COMM_SEX_SHOP"},
+        {"INT_COMM_OFFICE_SUITE",    "Corporate Executive Office",       "COMMERCIAL", "COMMERCIAL",  3, 1494.33,  1304.94,  1093.29,  270.0, "INT_COMM_OFFICE_SUITE"},
+        {"INT_COMM_BETTING_SHOP",    "Inside Track Betting Shop",        "COMMERCIAL", "COMMERCIAL",  3,  834.60,     7.38,  1004.18,   90.0, "INT_COMM_BETTING_SHOP"},
+        {"INT_COMM_CASINO_DRAGONS",  "Four Dragons Casino",              "COMMERCIAL", "COMMERCIAL",  10,2016.27,  1017.78,   996.88,   90.0, "INT_COMM_CASINO_DRAGONS"},
+        {"INT_COMM_CASINO_CALIGULA", "Caligulas Palace Casino",          "COMMERCIAL", "COMMERCIAL",  1, 2233.80,  1712.23,  1011.76,  180.0, "INT_COMM_CASINO_CALIGULA"},
+
+        // INDUSTRIAL (Warehouses, Factories, Labs)
+        {"INT_WAREHOUSE_SMALL",      "Small Storage Depot",              "WAREHOUSE",  "INDUSTRIAL",  1, 1412.64,    -1.79,  1000.92,   90.0, "INT_WAREHOUSE_SMALL"},
+        {"INT_WAREHOUSE_INDUSTRIAL", "Heavy Freight Warehouse",          "WAREHOUSE",  "INDUSTRIAL",  18,1302.52,    -1.79,  1001.03,   90.0, "INT_WAREHOUSE_INDUSTRIAL"},
+        {"INT_IND_MEAT_FACTORY",     "Sindacco Abattoir Meat Factory",   "WAREHOUSE",  "INDUSTRIAL",  1,  965.00,  2160.00,  1011.03,   90.0, "INT_IND_MEAT_FACTORY"},
+        {"INT_IND_CRACK_PALACE",     "Big Smoke Crack Palace",           "WAREHOUSE",  "INDUSTRIAL",  2, 2543.46, -1308.38,  1026.73,    0.0, "INT_IND_CRACK_PALACE"},
+        {"INT_IND_RC_SHOP",          "Zero RC Electronics Lab",         "WAREHOUSE",  "INDUSTRIAL",  6,-2240.47,   137.06,  1035.41,  270.0, "INT_IND_RC_SHOP"},
+        {"INT_IND_SHERMAN_DAM",      "Sherman Dam Generator Hall",       "WAREHOUSE",  "INDUSTRIAL",  17,-959.50,  1952.80,     9.00,  180.0, "INT_IND_SHERMAN_DAM"},
+
+        // GARAGE (Dedicated Garage Interiors)
+        {"INT_GARAGE_SMALL",         "Small 2-Car Private Garage",       "GARAGE",     "GARAGE",      3,  617.53,  -124.21,   997.99,   90.0, "INT_GARAGE_SMALL"},
+        {"INT_GARAGE_PRIVATE",       "Private 4-Car Garage Bay",         "GARAGE",     "GARAGE",      3,  617.53,  -124.21,   997.99,   90.0, "INT_GARAGE_PRIVATE"},
+        {"INT_GARAGE_TRANSFENDER",   "TransFender Auto Workshop",        "GARAGE",     "GARAGE",      1,  617.54,    -1.99,  1000.68,   90.0, "INT_GARAGE_TRANSFENDER"},
+        {"INT_GARAGE_LOCO_LOW",      "Loco Low Co Lowrider Bay",         "GARAGE",     "GARAGE",      2,  615.28,   -74.29,   997.99,   90.0, "INT_GARAGE_LOCO_LOW"},
+        {"INT_GARAGE_WHEEL_ARCH",    "Wheel Arch Angels Tuning Bay",     "GARAGE",     "GARAGE",      1,  616.78,  -124.40,   997.99,   90.0, "INT_GARAGE_WHEEL_ARCH"},
+        {"INT_GARAGE_DOHERTY",       "Doherty Heavy Service Hangar",     "GARAGE",     "GARAGE",      18,1302.51,    -1.78,  1001.02,   90.0, "INT_GARAGE_DOHERTY"},
+
+        // GOVERNMENT (Police, FBI, City Hall, Military, Driving School)
+        {"INT_LSPD_HQ",              "LSPD Central Precinct Command",    "ORG_HQ",     "GOVERNMENT",  6,  246.78,    63.90,  1003.64,    0.0, "INT_LSPD_HQ"},
+        {"INT_SFPD_HQ",              "SFPD Metropolitan Headquarters",   "ORG_HQ",     "GOVERNMENT",  10, 246.37,   109.25,  1003.22,    0.0, "INT_SFPD_HQ"},
+        {"INT_LVPD_HQ",              "LVPD Tactical Precinct",           "ORG_HQ",     "GOVERNMENT",  3,  288.74,   169.35,  1007.17,    0.0, "INT_LVPD_HQ"},
+        {"INT_FBI_COMMAND",          "Federal Command & Operations Hub", "ORG_HQ",     "GOVERNMENT",  3,  238.66,   139.35,  1003.02,    0.0, "INT_FBI_COMMAND"},
+        {"INT_GOV_PLANNING",         "City Hall Planning Department",    "ORG_HQ",     "GOVERNMENT",  3,  384.81,   173.80,  1008.38,   90.0, "INT_GOV_PLANNING"},
+        {"INT_GOV_DRIVING_SCHOOL",   "San Fierro Driving School",        "ORG_HQ",     "GOVERNMENT",  3,-2029.80,  -106.68,  1035.17,    0.0, "INT_GOV_DRIVING_SCHOOL"},
+        {"INT_GOV_FLIGHT_SCHOOL",    "Verdant Meadows Flight Briefing",  "ORG_HQ",     "GOVERNMENT",  3,  414.29,  2536.60,    10.00,  180.0, "INT_GOV_FLIGHT_SCHOOL"},
+        {"INT_GOV_AREA69",           "Area 69 Underground Command",      "ORG_HQ",     "GOVERNMENT",  0,  268.57,  1883.99,   -30.09,  270.0, "INT_GOV_AREA69"},
+
+        // SPECIAL (Gyms, Stadiums, Jet, Liberty City, Caligula Vault)
+        {"INT_SPEC_GYM_LS",          "Ganton Boxing Gym",                "COMMERCIAL", "SPECIAL",     5,  772.11,    -3.89,  1000.73,    0.0, "INT_SPEC_GYM_LS"},
+        {"INT_SPEC_GYM_SF",          "Cobra Marital Arts Gym",           "COMMERCIAL", "SPECIAL",     6,  774.21,   -48.92,  1000.59,    0.0, "INT_SPEC_GYM_SF"},
+        {"INT_SPEC_GYM_LV",          "Below The Belt Gym",               "COMMERCIAL", "SPECIAL",     7,  773.58,   -77.09,  1000.66,    0.0, "INT_SPEC_GYM_LV"},
+        {"INT_SPEC_SHAMAL_CABIN",    "Shamal Private Jet Cabin",         "MANSION",    "SPECIAL",     1,    1.81,    32.38,  1199.59,    0.0, "INT_SPEC_SHAMAL_CABIN"},
+        {"INT_SPEC_ANDROMADA",       "Andromada Cargo Hold",             "WAREHOUSE",  "SPECIAL",     9,  315.85,  1024.50,  1949.79,    0.0, "INT_SPEC_ANDROMADA"},
+        {"INT_SPEC_BLOODBOWL",       "Bloodbowl Arena Stadium",          "COMMERCIAL", "SPECIAL",     15,-1394.20,  987.62,  1023.96,    0.0, "INT_SPEC_BLOODBOWL"},
+        {"INT_SPEC_DIRTTRACK",       "Dirtring Motocross Stadium",       "COMMERCIAL", "SPECIAL",     4,-1424.93, -664.59,  1059.86,    0.0, "INT_SPEC_DIRTTRACK"},
+        {"INT_SPEC_8TRACK",          "8-Track Racing Stadium",           "COMMERCIAL", "SPECIAL",     7,-1395.96, -208.20,  1051.17,    0.0, "INT_SPEC_8TRACK"},
+        {"INT_SPEC_KICKSTART",       "Kickstart Stunt Arena",            "COMMERCIAL", "SPECIAL",     14,-1410.72, 1591.16,  1052.53,    0.0, "INT_SPEC_KICKSTART"}
     };
     return kPresets;
 }
@@ -77,6 +147,44 @@ const InteriorPreset *FindInteriorPreset(const std::string &presetCode)
         }
     }
     return nullptr;
+}
+
+std::string GetLocalizedRoleDisplayName(int32_t roleId)
+{
+    switch (roleId)
+    {
+        case 1:  return "Бомж";
+        case 2:  return "Вуличний залежний";
+        case 3:  return "Проститутка";
+        case 4:  return "Психопат";
+        case 5:  return "Звичайний громадянин";
+        case 6:  return "Ветеран бойових дій";
+        case 7:  return "Бойовик Аль Каїди";
+        case 8:  return "Автомеханік";
+        case 9:  return "Вуличний хуліган";
+        case 10: return "Олігарх у вигнанні";
+        case 11: return "Минулий детектив";
+        case 12: return "Підпільний хірург";
+        case 13: return "Портовий контрабандист";
+        case 14: return "Далекобійник";
+        case 15: return "Наркохімік із Мексики";
+        case 16: return "Зброяр-нелегал";
+        case 17: return "Байкер 1%";
+        case 18: return "Пілот-контрабандист";
+        case 19: return "Болотний браконьєр";
+        case 20: return "Шахтар-стахановець";
+        case 21: return "Викидайло-атлет";
+        case 22: return "Кишеньковий злодій";
+        case 23: return "Сектант-піроман";
+        case 24: return "Колишній боєць SWAT";
+        case 25: return "Син депутата";
+        default: break;
+    }
+    if (const auto *r = FindRoleTemplate(roleId))
+    {
+        return r->displayName;
+    }
+    return "Невідома роль";
 }
 
 namespace

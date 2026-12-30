@@ -117,6 +117,10 @@ public:
     ADD_METHOD_TO(CoreApiController::propertiesDelete, "/api/v1/properties/delete", drogon::Post);
     ADD_METHOD_TO(CoreApiController::propertiesBreach, "/api/v1/properties/breach", drogon::Post);
     ADD_METHOD_TO(CoreApiController::propertiesPaybills, "/api/v1/properties/paybills", drogon::Post);
+    ADD_METHOD_TO(CoreApiController::propertiesGarage, "/api/v1/properties/garage", drogon::Post);
+    ADD_METHOD_TO(CoreApiController::propertiesInteriors, "/api/v1/properties/interiors", drogon::Get);
+    ADD_METHOD_TO(CoreApiController::propertiesOwner, "/api/v1/properties/owner", drogon::Patch);
+    ADD_METHOD_TO(CoreApiController::propertiesOwner, "/api/v1/properties/owner", drogon::Post);
     ADD_METHOD_TO(CoreApiController::vehiclesList, "/api/v1/vehicles/list", drogon::Get);
     ADD_METHOD_TO(CoreApiController::vehiclesCreate, "/api/v1/vehicles/create", drogon::Post);
     ADD_METHOD_TO(CoreApiController::vehiclesSave, "/api/v1/vehicles/save", drogon::Post);
@@ -238,6 +242,9 @@ public:
     void propertiesDelete(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void propertiesBreach(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void propertiesPaybills(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
+    void propertiesGarage(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
+    void propertiesInteriors(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
+    void propertiesOwner(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void vehiclesList(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void vehiclesCreate(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void vehiclesSave(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
