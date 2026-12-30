@@ -640,23 +640,33 @@ Json::Value EconomyService::GetPortMarketQuotes(
 
     auto res = conn.execParams(
         "SELECT q.port_id, q.item_def_id, d.code_name, d.display_name, "
-        "q.ref_price_usd, q.current_stock, q.target_stock, q.spread_percent "
+        "q.ref_price_usd, q.current_stock, q.target_stock, q.spread_percent, "
+        "q.anchor_x, q.anchor_y, q.anchor_z, q.interior_code, q.dimension_id "
         "FROM port_market_quotes q JOIN item_definitions d ON d.id = q.item_def_id "
         "WHERE q.realm_id = $1 AND ($2::integer <= 0 OR q.port_id = $2::integer) "
         "ORDER BY q.port_id ASC, q.item_def_id ASC",
         {realmId, std::to_string(portId)});
 
     Json::Value quotes(Json::arrayValue);
+    Json::Value terminals(Json::arrayValue);
+    int32_t lastTerminalPortId = -1;
+
     for (int i = 0; i < res.rowCount(); ++i)
     {
+        int32_t pid = res.getInt32(i, 0);
         int32_t refPrice = res.getInt32(i, 4);
         int64_t currStock = res.getInt64(i, 5);
         int64_t targStock = res.getInt64(i, 6);
         double spread = res.getDouble(i, 7, 0.12);
+        double anchorX = res.getDouble(i, 8, 0.0);
+        double anchorY = res.getDouble(i, 9, 0.0);
+        double anchorZ = res.getDouble(i, 10, 0.0);
+        std::string interiorCode = res.getString(i, 11);
+        int32_t dimensionId = res.getInt32(i, 12, 0);
         auto [pBuy, pSell] = calculatePortBuySellPrices(refPrice, currStock, targStock, spread);
 
         Json::Value q;
-        q["port_id"] = res.getInt32(i, 0);
+        q["port_id"] = pid;
         q["item_def_id"] = res.getInt32(i, 1);
         q["code_name"] = res.getString(i, 2);
         q["display_name"] = res.getString(i, 3);
@@ -664,14 +674,33 @@ Json::Value EconomyService::GetPortMarketQuotes(
         q["current_stock"] = static_cast<Json::Int64>(currStock);
         q["target_stock"] = static_cast<Json::Int64>(targStock);
         q["spread_percent"] = spread;
+        q["anchor_x"] = anchorX;
+        q["anchor_y"] = anchorY;
+        q["anchor_z"] = anchorZ;
+        q["interior_code"] = interiorCode;
+        q["dimension_id"] = dimensionId;
         q["import_buy_price_usd"] = pBuy;
         q["export_sell_price_usd"] = pSell;
         quotes.append(q);
+
+        if (pid != lastTerminalPortId)
+        {
+            lastTerminalPortId = pid;
+            Json::Value term;
+            term["port_id"] = pid;
+            term["anchor_x"] = anchorX;
+            term["anchor_y"] = anchorY;
+            term["anchor_z"] = anchorZ;
+            term["interior_code"] = interiorCode;
+            term["dimension_id"] = dimensionId;
+            terminals.append(term);
+        }
     }
 
     out["ok"] = true;
     out["realm_id"] = realmId;
     out["quotes"] = quotes;
+    out["terminals"] = terminals;
     return out;
 }
 

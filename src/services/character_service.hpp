@@ -83,6 +83,16 @@ public:
         int64_t firearmInstanceId,
         const std::string &action,
         const std::string &modItemCode);
+
+    static Json::Value AdminGrantOutfitItem(
+        const std::string &realmId,
+        int64_t adminAccountId,
+        int64_t actorCharId,
+        int64_t targetCharId,
+        const std::string &outfitCode,
+        const Json::Value &outfitMeta,
+        int64_t forceItemId = 0,
+        bool writeAudit = true);
 };
 
 } // namespace sarp::services

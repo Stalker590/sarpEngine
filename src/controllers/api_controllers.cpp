@@ -193,6 +193,7 @@ Json::Value buildMetaFromRequest(int32_t itemDefId, const Json::Value &b, const 
         meta["meta_str"] = ms;
         if (itemDefId == 68 && !ms.empty()) meta["ssn"] = ms;
         else if (itemDefId == 71 && !ms.empty()) meta["iban"] = ms;
+        else if (itemDefId == 91 && !ms.empty() && !b.isMember("outfit_code")) meta["outfit_code"] = ms;
     }
     if (b.isMember("outfit_code"))
     {
@@ -1014,6 +1015,38 @@ void CoreApiController::adminAuditLog(const drogon::HttpRequestPtr &req, std::fu
     sendJson(cb, out);
 }
 
+void CoreApiController::adminGiveOutfitItem(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb)
+{
+    Json::Value b = parseBody(req);
+    core::RequestAuthContext ctx;
+    if (!requireAuth(req, b, ctx, cb)) return;
+
+    int64_t adminAccountId = b.get("admin_account_id", static_cast<Json::Int64>(ctx.accountId)).asInt64();
+    int64_t actorCharId = b.get("actor_char_id", static_cast<Json::Int64>(ctx.charId)).asInt64();
+    int64_t targetCharId = b.get("target_char_id", 0).asInt64();
+    std::string outfitCode = b.get("outfit_code", b.get("meta_str", "").asString()).asString();
+    int64_t forceItemId = b.get("force_id", b.get("item_instance_id", 0).asInt64()).asInt64();
+
+    Json::Value outfitMeta = buildMetaFromRequest(91, b);
+    if (!outfitCode.empty())
+    {
+        outfitMeta["outfit_code"] = outfitCode;
+    }
+    outfitMeta["equipped"] = false;
+    outfitMeta["meta_int2"] = 0;
+
+    Json::Value res = services::CharacterService::AdminGrantOutfitItem(
+        ctx.realmId,
+        adminAccountId,
+        actorCharId,
+        targetCharId,
+        outfitCode,
+        outfitMeta,
+        forceItemId,
+        !b.get("skip_audit", false).asBool());
+    sendJson(cb, res);
+}
+
 // =============================================================================
 //  2. CHARACTERS, 25 ROLES, 41 SKILLS, SURVIVAL & ZONAL TRAUMA
 // =============================================================================
@@ -1181,7 +1214,10 @@ void CoreApiController::characterByAccount(const drogon::HttpRequestPtr &req, st
             "jail_seconds_left, jail_type, weapon_license_banned, is_ck_dead, layer1_storage_id, "
             "layer2_storage_id, COALESCE(org_id, 0) AS org_id, COALESCE(org_rank_id, 0) AS org_rank_id, "
             "bank_debt_usd, pos_x, pos_y, pos_z, pos_a, interior_code, dimension_id, "
-            "COALESCE(has_claimed_free_tool, FALSE) AS has_claimed_free_tool "
+            "COALESCE(has_claimed_free_tool, FALSE) AS has_claimed_free_tool, "
+            "COALESCE(kpz_seconds_left, 0) AS kpz_seconds_left, "
+            "COALESCE(kpz_facility_id, 0) AS kpz_facility_id, "
+            "COALESCE(court_pending, FALSE) AS court_pending "
             "FROM characters WHERE account_id = $1 AND realm_id = $2 "
             "ORDER BY (LOWER(rp_name) = LOWER($3)) DESC, is_ck_dead ASC, id ASC LIMIT 1",
             {std::to_string(accountId), ctx.realmId, rpNameFilter});
@@ -1195,7 +1231,10 @@ void CoreApiController::characterByAccount(const drogon::HttpRequestPtr &req, st
             "jail_seconds_left, jail_type, weapon_license_banned, is_ck_dead, layer1_storage_id, "
             "layer2_storage_id, COALESCE(org_id, 0) AS org_id, COALESCE(org_rank_id, 0) AS org_rank_id, "
             "bank_debt_usd, pos_x, pos_y, pos_z, pos_a, interior_code, dimension_id, "
-            "COALESCE(has_claimed_free_tool, FALSE) AS has_claimed_free_tool "
+            "COALESCE(has_claimed_free_tool, FALSE) AS has_claimed_free_tool, "
+            "COALESCE(kpz_seconds_left, 0) AS kpz_seconds_left, "
+            "COALESCE(kpz_facility_id, 0) AS kpz_facility_id, "
+            "COALESCE(court_pending, FALSE) AS court_pending "
             "FROM characters WHERE account_id = $1 AND realm_id = $2 "
             "ORDER BY is_ck_dead ASC, id ASC LIMIT 1",
             {std::to_string(accountId), ctx.realmId});
@@ -1244,6 +1283,9 @@ void CoreApiController::characterByAccount(const drogon::HttpRequestPtr &req, st
         c["interior_code"] = res.getString(0, 34);
         c["dimension_id"] = res.getInt32(0, 35);
         c["has_claimed_free_tool"] = res.getBool(0, 36) ? 1 : 0;
+        c["kpz_seconds_left"] = res.getInt32(0, 37, 0);
+        c["kpz_facility_id"] = res.getInt32(0, 38, 0);
+        c["court_pending"] = res.getBool(0, 39, false) ? 1 : 0;
         rows.append(c);
 
         auto bRes = conn.execParams(
@@ -1327,6 +1369,9 @@ void CoreApiController::characterSave(const drogon::HttpRequestPtr &req, std::fu
     if (b.isMember("wanted_level")) addParam("wanted_level", std::to_string(std::clamp(b["wanted_level"].asInt(), 0, 100)));
     if (b.isMember("active_play_seconds")) addParam("active_play_seconds", std::to_string(std::max(0, b["active_play_seconds"].asInt())));
     if (b.isMember("jail_seconds_left")) addParam("jail_seconds_left", std::to_string(std::max(0, b["jail_seconds_left"].asInt())));
+    if (b.isMember("kpz_seconds_left")) addParam("kpz_seconds_left", std::to_string(std::max(0, b["kpz_seconds_left"].asInt())));
+    if (b.isMember("kpz_facility_id")) addParam("kpz_facility_id", std::to_string(std::clamp(b["kpz_facility_id"].asInt(), 0, 32)));
+    if (b.isMember("court_pending")) addParam("court_pending", b["court_pending"].asBool() ? "TRUE" : "FALSE");
     if (b.isMember("jail_type")) addParam("jail_type", b["jail_type"].asString());
     if (b.isMember("weapon_license_banned")) addParam("weapon_license_banned", b["weapon_license_banned"].asBool() ? "TRUE" : "FALSE");
     if (b.isMember("is_ck_dead")) addParam("is_ck_dead", b["is_ck_dead"].asBool() ? "TRUE" : "FALSE");
@@ -3892,10 +3937,44 @@ void CoreApiController::justiceArrest(const drogon::HttpRequestPtr &req, std::fu
     core::RequestAuthContext ctx;
     if (!requireAuth(req, b, ctx, cb)) return;
 
-    Json::Value res = services::WorldService::ArrestCharacter(
+    Json::Value res = services::WorldService::ArrestCharacterToKpz(
         ctx.realmId,
         b.get("officer_char_id", static_cast<Json::Int64>(ctx.charId)).asInt64(),
-        b.get("suspect_char_id", 0).asInt64());
+        b.get("suspect_char_id", 0).asInt64(),
+        b.get("kpz_facility_id", 1).asInt(),
+        b.get("wanted_level", -1).asInt());
+    sendJson(cb, res);
+}
+
+void CoreApiController::justiceKpzArrest(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb)
+{
+    Json::Value b = parseBody(req);
+    core::RequestAuthContext ctx;
+    if (!requireAuth(req, b, ctx, cb)) return;
+
+    Json::Value res = services::WorldService::ArrestCharacterToKpz(
+        ctx.realmId,
+        b.get("officer_char_id", static_cast<Json::Int64>(ctx.charId)).asInt64(),
+        b.get("suspect_char_id", 0).asInt64(),
+        b.get("kpz_facility_id", 1).asInt(),
+        b.get("wanted_level", -1).asInt());
+    sendJson(cb, res);
+}
+
+void CoreApiController::justiceSentence(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb)
+{
+    Json::Value b = parseBody(req);
+    core::RequestAuthContext ctx;
+    if (!requireAuth(req, b, ctx, cb)) return;
+
+    Json::Value res = services::WorldService::SentenceDetainee(
+        ctx.realmId,
+        b.get("judge_char_id", static_cast<Json::Int64>(ctx.charId)).asInt64(),
+        b.get("admin_account_id", static_cast<Json::Int64>(ctx.accountId)).asInt64(),
+        b.get("target_char_id", 0).asInt64(),
+        b.get("facility", b.get("jail_type", "").asString()).asString(),
+        b.get("minutes", b.get("sentence_minutes", 0).asInt()).asInt(),
+        b.get("reason", "Judicial verdict").asString());
     sendJson(cb, res);
 }
 

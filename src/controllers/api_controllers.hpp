@@ -31,6 +31,7 @@ public:
     ADD_METHOD_TO(CoreApiController::adminAccountState, "/api/v1/admin/account-state", drogon::Get);
     ADD_METHOD_TO(CoreApiController::adminQueryAudit, "/api/v1/admin/audit", drogon::Get);
     ADD_METHOD_TO(CoreApiController::adminAuditLog, "/api/v1/admin/audit/log", drogon::Post);
+    ADD_METHOD_TO(CoreApiController::adminGiveOutfitItem, "/api/v1/admin/give-outfit-item", drogon::Post);
 
     // 2. Characters, 25 Roles, 41 Skills, Trauma & Weapons
     ADD_METHOD_TO(CoreApiController::characterCreate, "/api/v1/characters/create", drogon::Post);
@@ -107,6 +108,8 @@ public:
     ADD_METHOD_TO(CoreApiController::organizationsVaultBreach, "/api/v1/organizations/vault/breach", drogon::Post);
     ADD_METHOD_TO(CoreApiController::justiceWanted, "/api/v1/justice/wanted", drogon::Post);
     ADD_METHOD_TO(CoreApiController::justiceArrest, "/api/v1/justice/arrest", drogon::Post);
+    ADD_METHOD_TO(CoreApiController::justiceKpzArrest, "/api/v1/justice/kpz-arrest", drogon::Post);
+    ADD_METHOD_TO(CoreApiController::justiceSentence, "/api/v1/justice/sentence", drogon::Post);
     ADD_METHOD_TO(CoreApiController::justiceLabor, "/api/v1/justice/labor", drogon::Post);
     ADD_METHOD_TO(CoreApiController::propertiesList, "/api/v1/properties/list", drogon::Get);
     ADD_METHOD_TO(CoreApiController::propertiesCreate, "/api/v1/properties/create", drogon::Post);
@@ -153,6 +156,7 @@ public:
     void adminAccountState(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void adminQueryAudit(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void adminAuditLog(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
+    void adminGiveOutfitItem(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
 
     void characterCreate(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void characterByAccount(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
@@ -225,6 +229,8 @@ public:
     void organizationsVaultBreach(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void justiceWanted(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void justiceArrest(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
+    void justiceKpzArrest(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
+    void justiceSentence(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void justiceLabor(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void propertiesList(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);
     void propertiesCreate(const drogon::HttpRequestPtr &req, std::function<void(const drogon::HttpResponsePtr &)> &&cb);

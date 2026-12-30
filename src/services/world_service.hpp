@@ -77,6 +77,22 @@ public:
         int64_t officerCharId,
         int64_t suspectCharId);
 
+    static Json::Value ArrestCharacterToKpz(
+        const std::string &realmId,
+        int64_t officerCharId,
+        int64_t suspectCharId,
+        int32_t kpzFacilityId,
+        int32_t wantedLevelOverride = -1);
+
+    static Json::Value SentenceDetainee(
+        const std::string &realmId,
+        int64_t judgeCharId,
+        int64_t adminAccountId,
+        int64_t targetCharId,
+        const std::string &facilityType,
+        int32_t sentenceMinutes,
+        const std::string &reason);
+
     static Json::Value PerformPenalLabor(
         const std::string &realmId,
         int64_t prisonerCharId,

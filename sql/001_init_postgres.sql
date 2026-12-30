@@ -290,6 +290,9 @@ CREATE TABLE IF NOT EXISTS characters (
     wanted_level            SMALLINT NOT NULL DEFAULT 0 CHECK (wanted_level BETWEEN 0 AND 100),
     active_play_seconds     INTEGER NOT NULL DEFAULT 0 CHECK (active_play_seconds >= 0),
     jail_seconds_left       INTEGER NOT NULL DEFAULT 0 CHECK (jail_seconds_left >= 0),
+    kpz_seconds_left        INTEGER NOT NULL DEFAULT 0 CHECK (kpz_seconds_left >= 0),
+    kpz_facility_id         SMALLINT NOT NULL DEFAULT 0 CHECK (kpz_facility_id >= 0),
+    court_pending           BOOLEAN NOT NULL DEFAULT FALSE,
     jail_type               VARCHAR(24) NOT NULL DEFAULT 'NONE' CHECK (
         jail_type IN ('NONE', 'KPZ', 'STATE_PRISON', 'FEDERAL_SUPERMAX')
     ),
@@ -472,6 +475,11 @@ CREATE TABLE IF NOT EXISTS port_market_quotes (
     current_stock   BIGINT NOT NULL DEFAULT 10000 CHECK (current_stock >= 0),
     target_stock    BIGINT NOT NULL DEFAULT 10000 CHECK (target_stock > 0),
     spread_percent  DOUBLE PRECISION NOT NULL DEFAULT 0.12,
+    anchor_x        DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    anchor_y        DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    anchor_z        DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    interior_code   VARCHAR(48) NOT NULL DEFAULT 'EXT_WORLD',
+    dimension_id    INTEGER NOT NULL DEFAULT 0,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (realm_id, port_id, item_def_id)
 );

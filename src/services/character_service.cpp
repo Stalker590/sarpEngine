@@ -3,6 +3,7 @@
 #include "core/db_pool.hpp"
 #include "domain/models.hpp"
 #include "domain/role_registry.hpp"
+#include "services/auth_rbac_service.hpp"
 #include "services/storage_service.hpp"
 
 #include <algorithm>
@@ -294,7 +295,8 @@ Json::Value CharacterService::GetCharacterProfile(
         "wanted_level, active_play_seconds, jail_seconds_left, jail_type, "
         "weapon_license_banned, is_ck_dead, layer1_storage_id, layer2_storage_id, "
         "COALESCE(org_id, 0), COALESCE(org_rank_id, 0), bank_debt_usd, "
-        "pos_x, pos_y, pos_z, pos_a, interior_code, dimension_id "
+        "pos_x, pos_y, pos_z, pos_a, interior_code, dimension_id, "
+        "kpz_seconds_left, kpz_facility_id, court_pending "
         "FROM characters WHERE id = $1 AND realm_id = $2",
         {std::to_string(charId), realmId});
 
@@ -385,6 +387,9 @@ Json::Value CharacterService::GetCharacterProfile(
     out["active_play_seconds"] = res.getInt32(0, 20);
     out["jail_seconds_left"] = res.getInt32(0, 21);
     out["jail_type"] = res.getString(0, 22);
+    out["kpz_seconds_left"] = res.getInt32(0, 36, 0);
+    out["kpz_facility_id"] = res.getInt32(0, 37, 0);
+    out["court_pending"] = res.getBool(0, 38, false);
     out["weapon_license_banned"] = res.getBool(0, 23);
     out["is_ck_dead"] = res.getBool(0, 24);
     out["layer1_storage_id"] = static_cast<Json::Int64>(layer1Id);
@@ -477,7 +482,8 @@ Json::Value CharacterService::TickSurvivalAndPlaytime(
 
     auto res = conn.execParams(
         "SELECT role_id, level, exp_seconds, hp, hunger, thirst, stress, addiction_level, "
-        "wanted_level, active_play_seconds, jail_seconds_left, jail_type, layer1_storage_id "
+        "wanted_level, active_play_seconds, jail_seconds_left, jail_type, layer1_storage_id, "
+        "kpz_seconds_left, kpz_facility_id, court_pending "
         "FROM characters WHERE id = $1 AND realm_id = $2 FOR UPDATE",
         {std::to_string(charId), realmId});
     if (!res.ok() || res.rowCount() == 0)
@@ -500,6 +506,9 @@ Json::Value CharacterService::TickSurvivalAndPlaytime(
     int32_t jailLeftSec = res.getInt32(0, 10, 0);
     std::string jailType = res.getString(0, 11);
     int64_t layer1Id = res.getInt64(0, 12);
+    int32_t kpzLeftSec = res.getInt32(0, 13, 0);
+    int32_t kpzFacilityId = res.getInt32(0, 14, 0);
+    bool courtPending = res.getBool(0, 15, false);
 
     uint64_t perks = 0;
     if (const auto *role = domain::FindRoleTemplate(roleId))
@@ -532,10 +541,17 @@ Json::Value CharacterService::TickSurvivalAndPlaytime(
         if (jailLeftSec > 0)
         {
             jailLeftSec = std::max(0, jailLeftSec - clampedElapsed);
+            if (jailType == "KPZ")
+            {
+                kpzLeftSec = jailLeftSec;
+            }
             if (jailLeftSec == 0)
             {
                 jailType = "NONE";
                 wanted = 0;
+                kpzLeftSec = 0;
+                kpzFacilityId = 0;
+                courtPending = false;
             }
         }
         else if (wanted > 0)
@@ -591,8 +607,9 @@ Json::Value CharacterService::TickSurvivalAndPlaytime(
 
     (void)conn.execParams(
         "UPDATE characters SET level = $1, exp_seconds = $2, hp = $3, hunger = $4, thirst = $5, "
-        "stress = $6, wanted_level = $7, active_play_seconds = $8, jail_seconds_left = $9, jail_type = $10 "
-        "WHERE id = $11",
+        "stress = $6, wanted_level = $7, active_play_seconds = $8, jail_seconds_left = $9, jail_type = $10, "
+        "kpz_seconds_left = $11, kpz_facility_id = $12, court_pending = $13 "
+        "WHERE id = $14",
         {std::to_string(level),
          std::to_string(expSec),
          std::to_string(hp),
@@ -603,6 +620,9 @@ Json::Value CharacterService::TickSurvivalAndPlaytime(
          std::to_string(activePlaySec),
          std::to_string(jailLeftSec),
          jailType,
+         std::to_string(kpzLeftSec),
+         std::to_string(kpzFacilityId),
+         courtPending ? "TRUE" : "FALSE",
          std::to_string(charId)});
 
     tx.commit();
@@ -615,6 +635,9 @@ Json::Value CharacterService::TickSurvivalAndPlaytime(
     out["active_play_seconds"] = activePlaySec;
     out["jail_seconds_left"] = jailLeftSec;
     out["jail_type"] = jailType;
+    out["kpz_seconds_left"] = kpzLeftSec;
+    out["kpz_facility_id"] = kpzFacilityId;
+    out["court_pending"] = courtPending;
     out["hp"] = hp;
     out["hunger"] = hunger;
     out["thirst"] = thirst;
@@ -1428,6 +1451,231 @@ Json::Value CharacterService::ModifyFirearmAttachment(
     out["durability"] = durability;
     out["effective_weight_g"] = static_cast<Json::Int64>(effectiveWeightG);
     out["meta"] = meta;
+    return out;
+}
+
+Json::Value CharacterService::AdminGrantOutfitItem(
+    const std::string &realmId,
+    int64_t adminAccountId,
+    int64_t actorCharId,
+    int64_t targetCharId,
+    const std::string &outfitCode,
+    const Json::Value &outfitMeta,
+    int64_t forceItemId,
+    bool writeAudit)
+{
+    Json::Value out;
+    if (targetCharId <= 0 || outfitCode.empty())
+    {
+        out["ok"] = false;
+        out["error"] = "INVALID_OUTFIT_GRANT_PARAMETERS";
+        return out;
+    }
+
+    if (adminAccountId > 0)
+    {
+        bool allowed =
+            AuthRbacService::HasPermission(adminAccountId, "INV_GIVE_ITEM") ||
+            AuthRbacService::HasPermission(adminAccountId, "ADMIN_PERM_INV_GIVE_ITEM") ||
+            AuthRbacService::HasPermission(adminAccountId, "PLAYER_SET_SKIN") ||
+            AuthRbacService::HasPermission(adminAccountId, "ADMIN_PERM_PLAYER_SET_SKIN");
+        if (!allowed)
+        {
+            out["ok"] = false;
+            out["error"] = "ADMIN_DENIED_MISSING_OUTFIT_PERMISSION";
+            return out;
+        }
+    }
+
+    core::ScopedPgConn conn;
+    core::PgTransaction tx(conn);
+
+    auto cRes = conn.execParams(
+        "SELECT account_id, layer1_storage_id, layer2_storage_id, outfit_code "
+        "FROM characters WHERE id = $1 AND realm_id = $2",
+        {std::to_string(targetCharId), realmId});
+    if (!cRes.ok() || cRes.rowCount() == 0)
+    {
+        out["ok"] = false;
+        out["error"] = "TARGET_CHARACTER_NOT_FOUND";
+        return out;
+    }
+
+    int64_t targetAccountId = cRes.getInt64(0, 0, 0);
+    int64_t layer1Id = cRes.getInt64(0, 1, 0);
+    int64_t layer2Id = cRes.getInt64(0, 2, 0);
+
+    auto defRes = conn.execParams(
+        "SELECT id, base_weight_g, base_volume_ml, can_layer2 "
+        "FROM item_definitions WHERE code_name = 'GEAR_CLOTHING_OUTFIT' LIMIT 1",
+        {});
+    if (!defRes.ok() || defRes.rowCount() == 0)
+    {
+        out["ok"] = false;
+        out["error"] = "OUTFIT_DEFINITION_NOT_FOUND";
+        return out;
+    }
+
+    int32_t itemDefId = defRes.getInt32(0, 0, 91);
+    int64_t baseWeightG = defRes.getInt64(0, 1, 3000);
+    int64_t baseVolumeMl = defRes.getInt64(0, 2, 3000);
+    bool canLayer2 = defRes.getBool(0, 3, false);
+
+    // Deterministic ascending lock across Layer 1 & Layer 2 storages
+    auto lockRes = conn.execParams(
+        "SELECT id, storage_type, max_weight_g, max_volume_ml "
+        "FROM storages WHERE id IN ($1, $2) AND realm_id = $3 ORDER BY id ASC FOR UPDATE",
+        {std::to_string(layer1Id), std::to_string(layer2Id), realmId});
+    if (!lockRes.ok() || lockRes.rowCount() == 0)
+    {
+        out["ok"] = false;
+        out["error"] = "TARGET_STORAGE_NOT_FOUND";
+        return out;
+    }
+
+    int64_t l1MaxWeightG = 0;
+    int64_t l1MaxVolumeMl = 0;
+    int64_t l2MaxWeightG = 0;
+    int64_t l2MaxVolumeMl = 0;
+    for (int i = 0; i < lockRes.rowCount(); ++i)
+    {
+        int64_t sid = lockRes.getInt64(i, 0);
+        if (sid == layer1Id)
+        {
+            l1MaxWeightG = lockRes.getInt64(i, 2);
+            l1MaxVolumeMl = lockRes.getInt64(i, 3);
+        }
+        else if (sid == layer2Id)
+        {
+            l2MaxWeightG = lockRes.getInt64(i, 2);
+            l2MaxVolumeMl = lockRes.getInt64(i, 3);
+        }
+    }
+
+    Json::Value meta = outfitMeta.isObject() ? outfitMeta : Json::Value(Json::objectValue);
+    meta["outfit_code"] = outfitCode;
+    meta["equipped"] = false;
+    meta["meta_int2"] = 0;
+    if (!meta.isMember("meta_str") || meta["meta_str"].asString().empty())
+    {
+        meta["meta_str"] = outfitCode;
+    }
+
+    int64_t chosenStorageId = 0;
+    std::string chosenStorageType = "PLAYER_LAYER1";
+    int64_t itemInstanceId = 0;
+
+    // Idempotent path when game node pre-allocated forceItemId via Storage_GiveItem
+    if (forceItemId > 0)
+    {
+        auto exRes = conn.execParams(
+            "SELECT storage_id FROM storage_items WHERE id = $1 FOR UPDATE",
+            {std::to_string(forceItemId)});
+        if (exRes.ok() && exRes.rowCount() > 0)
+        {
+            chosenStorageId = exRes.getInt64(0, 0);
+            chosenStorageType = (chosenStorageId == layer2Id) ? "PLAYER_LAYER2" : "PLAYER_LAYER1";
+            (void)conn.execParams(
+                "UPDATE storage_items SET item_def_id = $1, amount = 1, durability = 100.0, "
+                "ammo_count = 0, meta = $2::jsonb WHERE id = $3",
+                {std::to_string(itemDefId), core::JsonToString(meta), std::to_string(forceItemId)});
+            itemInstanceId = forceItemId;
+        }
+    }
+
+    if (itemInstanceId == 0)
+    {
+        StorageMetrics l1Metrics = StorageService::CalculateStorageMetrics(conn, layer1Id, 0);
+        if (l1Metrics.currentWeightG + baseWeightG <= l1MaxWeightG &&
+            l1Metrics.currentVolumeMl + baseVolumeMl <= l1MaxVolumeMl)
+        {
+            chosenStorageId = layer1Id;
+            chosenStorageType = "PLAYER_LAYER1";
+        }
+        else if (canLayer2 && layer2Id > 0)
+        {
+            StorageMetrics l2Metrics = StorageService::CalculateStorageMetrics(conn, layer2Id, 0);
+            if (l2Metrics.currentWeightG + baseWeightG <= l2MaxWeightG &&
+                l2Metrics.currentVolumeMl + baseVolumeMl <= l2MaxVolumeMl)
+            {
+                chosenStorageId = layer2Id;
+                chosenStorageType = "PLAYER_LAYER2";
+            }
+        }
+
+        if (chosenStorageId <= 0)
+        {
+            out["ok"] = false;
+            out["error"] = "STORAGE_CAPACITY_EXCEEDED";
+            out["required_weight_g"] = static_cast<Json::Int64>(baseWeightG);
+            out["required_volume_ml"] = static_cast<Json::Int64>(baseVolumeMl);
+            return out;
+        }
+
+        core::PgResult ins(nullptr);
+        if (forceItemId > 0)
+        {
+            ins = conn.execParams(
+                "INSERT INTO storage_items (id, storage_id, item_def_id, amount, durability, ammo_count, meta) "
+                "VALUES ($1, $2, $3, 1, 100.0, 0, $4::jsonb) "
+                "ON CONFLICT (id) DO UPDATE SET storage_id = EXCLUDED.storage_id, meta = EXCLUDED.meta RETURNING id",
+                {std::to_string(forceItemId),
+                 std::to_string(chosenStorageId),
+                 std::to_string(itemDefId),
+                 core::JsonToString(meta)});
+            (void)conn.execSimple("SELECT setval('storage_items_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM storage_items), 1), true)");
+        }
+        else
+        {
+            ins = conn.execParams(
+                "INSERT INTO storage_items (storage_id, item_def_id, amount, durability, ammo_count, meta) "
+                "VALUES ($1, $2, 1, 100.0, 0, $3::jsonb) RETURNING id",
+                {std::to_string(chosenStorageId),
+                 std::to_string(itemDefId),
+                 core::JsonToString(meta)});
+        }
+
+        if (!ins.ok() || ins.rowCount() == 0)
+        {
+            out["ok"] = false;
+            out["error"] = "OUTFIT_ITEM_INSERT_FAILED";
+            return out;
+        }
+        itemInstanceId = ins.getInt64(0, 0);
+    }
+
+    if (writeAudit)
+    {
+        core::WriteAuditLog(
+            conn, realmId,
+            actorCharId > 0 ? std::optional<int64_t>(actorCharId) : std::nullopt,
+            adminAccountId > 0 ? std::optional<int64_t>(adminAccountId) : std::nullopt,
+            targetAccountId > 0 ? std::optional<int64_t>(targetAccountId) : std::nullopt,
+            targetCharId,
+            "ADMIN_GIVE_OUTFIT_ITEM",
+            adminAccountId > 0 ? ("ADMIN_" + std::to_string(adminAccountId)) : "ADMIN_CONSOLE",
+            "STORAGE_" + std::to_string(chosenStorageId),
+            itemDefId,
+            1,
+            "Issued GEAR_CLOTHING_OUTFIT (" + outfitCode + ") into " + chosenStorageType,
+            meta);
+    }
+
+    if (!tx.commit())
+    {
+        out["ok"] = false;
+        out["error"] = "OUTFIT_GRANT_COMMIT_FAILED";
+        return out;
+    }
+
+    out["ok"] = true;
+    out["item_instance_id"] = static_cast<Json::Int64>(itemInstanceId);
+    out["insert_id"] = static_cast<Json::Int64>(itemInstanceId);
+    out["item_def_id"] = itemDefId;
+    out["storage_id"] = static_cast<Json::Int64>(chosenStorageId);
+    out["storage_type"] = chosenStorageType;
+    out["outfit_code"] = outfitCode;
+    out["equipped"] = false;
     return out;
 }
 

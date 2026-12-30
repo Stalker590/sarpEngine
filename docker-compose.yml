@@ -29,6 +29,7 @@ services:
       - sarp_pg_data:/var/lib/postgresql/data
       - ./sql/001_init_postgres.sql:/docker-entrypoint-initdb.d/001_init_postgres.sql:ro
       - ./sql/002_seed_world.sql:/docker-entrypoint-initdb.d/002_seed_world.sql:ro
+      - ./sql/011_fixes_kpz_sfport.sql:/docker-entrypoint-initdb.d/011_fixes_kpz_sfport.sql:ro
       - ./backups:/backups
     networks:
       - sarp_core_net

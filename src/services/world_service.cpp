@@ -819,12 +819,53 @@ Json::Value WorldService::ArrestCharacter(
     int64_t officerCharId,
     int64_t suspectCharId)
 {
+    return ArrestCharacterToKpz(realmId, officerCharId, suspectCharId, 1, -1);
+}
+
+Json::Value WorldService::ArrestCharacterToKpz(
+    const std::string &realmId,
+    int64_t officerCharId,
+    int64_t suspectCharId,
+    int32_t kpzFacilityId,
+    int32_t wantedLevelOverride)
+{
     Json::Value out;
+    if (suspectCharId <= 0)
+    {
+        out["ok"] = false;
+        out["error"] = "INVALID_SUSPECT_CHAR_ID";
+        return out;
+    }
+
     core::ScopedPgConn conn;
     core::PgTransaction tx(conn);
 
+    if (officerCharId > 0)
+    {
+        auto offRes = conn.execParams(
+            "SELECT COALESCE(o.code_name, ''), COALESCE(o.charter_flags, 0) "
+            "FROM characters c LEFT JOIN organizations o ON o.id = c.org_id "
+            "WHERE c.id = $1 AND c.realm_id = $2",
+            {std::to_string(officerCharId), realmId});
+        if (!offRes.ok() || offRes.rowCount() == 0)
+        {
+            out["ok"] = false;
+            out["error"] = "OFFICER_NOT_FOUND";
+            return out;
+        }
+        std::string orgCode = offRes.getString(0, 0);
+        bool isLeoOrg = (orgCode == "ORG_LSPD" || orgCode == "ORG_SFPD" || orgCode == "ORG_LVPD" ||
+                         orgCode == "ORG_SASD" || orgCode == "ORG_FBI");
+        if (!isLeoOrg)
+        {
+            out["ok"] = false;
+            out["error"] = "OFFICER_NOT_LAW_ENFORCEMENT";
+            return out;
+        }
+    }
+
     auto cRes = conn.execParams(
-        "SELECT wanted_level FROM characters WHERE id = $1 AND realm_id = $2 FOR UPDATE",
+        "SELECT wanted_level, account_id FROM characters WHERE id = $1 AND realm_id = $2 FOR UPDATE",
         {std::to_string(suspectCharId), realmId});
     if (!cRes.ok() || cRes.rowCount() == 0)
     {
@@ -832,41 +873,231 @@ Json::Value WorldService::ArrestCharacter(
         out["error"] = "SUSPECT_NOT_FOUND";
         return out;
     }
-    int32_t wanted = cRes.getInt32(0, 0, 0);
-    if (wanted <= 0)
+
+    int32_t dbWanted = cRes.getInt32(0, 0, 0);
+    int64_t suspectAccId = cRes.getInt64(0, 1, 0);
+    int32_t effectiveWanted = (wantedLevelOverride >= 0)
+        ? std::clamp(wantedLevelOverride, 0, 100)
+        : std::clamp(dbWanted, 0, 100);
+
+    int32_t kpzSeconds = std::clamp(effectiveWanted * 180, 300, 3600);
+    int32_t clampedFacility = std::clamp(kpzFacilityId, 0, 32);
+
+    auto upRes = conn.execParams(
+        "UPDATE characters SET jail_type = 'KPZ', kpz_seconds_left = $1, jail_seconds_left = $1, "
+        "kpz_facility_id = $2, court_pending = TRUE, wanted_level = $3, active_play_seconds = 0 "
+        "WHERE id = $4 AND realm_id = $5",
+        {std::to_string(kpzSeconds),
+         std::to_string(clampedFacility),
+         std::to_string(effectiveWanted),
+         std::to_string(suspectCharId),
+         realmId});
+    if (!upRes.ok())
     {
         out["ok"] = false;
-        out["error"] = "SUSPECT_HAS_ZERO_WANTED_LEVEL";
+        out["error"] = "KPZ_UPDATE_FAILED";
         return out;
     }
 
-    // 100-Level Wanted Routing:
-    // 1..5   -> KPZ
-    // 6..25  -> STATE_PRISON
-    // 26..100 -> FEDERAL_SUPERMAX
-    // Sentence = WantedLevel * 3600 seconds (1 wanted level = 1 real-time active hour)
-    std::string facility = "KPZ";
-    if (wanted >= 26) facility = "FEDERAL_SUPERMAX";
-    else if (wanted >= 6) facility = "STATE_PRISON";
-
-    int32_t sentenceSeconds = wanted * 3600;
-
-    (void)conn.execParams(
-        "UPDATE characters SET jail_type = $1, jail_seconds_left = $2, active_play_seconds = 0 WHERE id = $3",
-        {facility, std::to_string(sentenceSeconds), std::to_string(suspectCharId)});
+    Json::Value auditMeta(Json::objectValue);
+    auditMeta["wanted_level"] = effectiveWanted;
+    auditMeta["kpz_seconds_left"] = kpzSeconds;
+    auditMeta["kpz_facility_id"] = clampedFacility;
+    auditMeta["court_pending"] = true;
 
     core::WriteAuditLog(
-        conn, realmId, officerCharId, std::nullopt, std::nullopt, suspectCharId,
-        "ARREST_INCARCERATE", "CHAR_" + std::to_string(officerCharId),
-        "CHAR_" + std::to_string(suspectCharId), std::nullopt, sentenceSeconds,
-        "Incarcerated in " + facility + " for Wanted Level " + std::to_string(wanted));
+        conn, realmId,
+        officerCharId > 0 ? std::optional<int64_t>(officerCharId) : std::nullopt,
+        std::nullopt,
+        suspectAccId > 0 ? std::optional<int64_t>(suspectAccId) : std::nullopt,
+        suspectCharId,
+        "ARREST_KPZ",
+        officerCharId > 0 ? ("CHAR_" + std::to_string(officerCharId)) : "JUSTICE",
+        "CHAR_" + std::to_string(suspectCharId),
+        std::nullopt,
+        kpzSeconds,
+        "Booked into KPZ facility #" + std::to_string(clampedFacility) +
+            " for Wanted Level " + std::to_string(effectiveWanted) + " (court pending)",
+        auditMeta);
 
-    tx.commit();
+    if (!tx.commit())
+    {
+        out["ok"] = false;
+        out["error"] = "KPZ_COMMIT_FAILED";
+        return out;
+    }
+
     out["ok"] = true;
     out["suspect_char_id"] = static_cast<Json::Int64>(suspectCharId);
-    out["wanted_level"] = wanted;
-    out["facility"] = facility;
-    out["sentence_seconds"] = sentenceSeconds;
+    out["wanted_level"] = effectiveWanted;
+    out["facility"] = "KPZ";
+    out["jail_type"] = "KPZ";
+    out["kpz_facility_id"] = clampedFacility;
+    out["kpz_seconds_left"] = kpzSeconds;
+    out["sentence_seconds"] = kpzSeconds;
+    out["court_pending"] = true;
+    return out;
+}
+
+Json::Value WorldService::SentenceDetainee(
+    const std::string &realmId,
+    int64_t judgeCharId,
+    int64_t adminAccountId,
+    int64_t targetCharId,
+    const std::string &facilityType,
+    int32_t sentenceMinutes,
+    const std::string &reason)
+{
+    Json::Value out;
+    if (targetCharId <= 0)
+    {
+        out["ok"] = false;
+        out["error"] = "INVALID_TARGET_CHAR_ID";
+        return out;
+    }
+
+    std::string normalizedFacility;
+    if (facilityType == "STATE_PRISON" || facilityType == "state" || facilityType == "STATE" ||
+        facilityType == "prison" || facilityType == "PRISON")
+    {
+        normalizedFacility = "STATE_PRISON";
+        if (sentenceMinutes < 15 || sentenceMinutes > 240)
+        {
+            out["ok"] = false;
+            out["error"] = "STATE_PRISON_MINUTES_OUT_OF_RANGE_15_240";
+            return out;
+        }
+    }
+    else if (facilityType == "FEDERAL_SUPERMAX" || facilityType == "supermax" || facilityType == "SUPERMAX")
+    {
+        normalizedFacility = "FEDERAL_SUPERMAX";
+        if (sentenceMinutes < 60 || sentenceMinutes > 480)
+        {
+            out["ok"] = false;
+            out["error"] = "FEDERAL_SUPERMAX_MINUTES_OUT_OF_RANGE_60_480";
+            return out;
+        }
+    }
+    else
+    {
+        out["ok"] = false;
+        out["error"] = "INVALID_SENTENCE_FACILITY";
+        return out;
+    }
+
+    bool hasAdminJailPerm = false;
+    if (adminAccountId > 0)
+    {
+        hasAdminJailPerm =
+            AuthRbacService::HasPermission(adminAccountId, "PLAYER_JAIL") ||
+            AuthRbacService::HasPermission(adminAccountId, "ADMIN_PERM_PLAYER_JAIL");
+    }
+
+    core::ScopedPgConn conn;
+    core::PgTransaction tx(conn);
+
+    bool hasJudicialAuthority = hasAdminJailPerm;
+    if (!hasJudicialAuthority && judgeCharId > 0)
+    {
+        auto jRes = conn.execParams(
+            "SELECT COALESCE(o.code_name, ''), COALESCE(o.charter_flags, 0), COALESCE(r.rank_order, 0) "
+            "FROM characters c "
+            "LEFT JOIN organizations o ON o.id = c.org_id "
+            "LEFT JOIN organization_ranks r ON r.id = c.org_rank_id "
+            "WHERE c.id = $1 AND c.realm_id = $2",
+            {std::to_string(judgeCharId), realmId});
+        if (jRes.ok() && jRes.rowCount() > 0)
+        {
+            std::string orgCode = jRes.getString(0, 0);
+            int32_t charterFlags = jRes.getInt32(0, 1, 0);
+            int32_t rankOrder = jRes.getInt32(0, 2, 0);
+            if (orgCode == "ORG_GOVERNMENT" &&
+                rankOrder >= 3 &&
+                (charterFlags & static_cast<int32_t>(domain::FLAG_ISSUE_WARRANTS)) != 0)
+            {
+                hasJudicialAuthority = true;
+            }
+        }
+    }
+
+    if (!hasJudicialAuthority)
+    {
+        out["ok"] = false;
+        out["error"] = "JUDICIAL_AUTHORITY_REQUIRED";
+        return out;
+    }
+
+    auto tRes = conn.execParams(
+        "SELECT jail_type, kpz_seconds_left, court_pending, wanted_level, account_id "
+        "FROM characters WHERE id = $1 AND realm_id = $2 FOR UPDATE",
+        {std::to_string(targetCharId), realmId});
+    if (!tRes.ok() || tRes.rowCount() == 0)
+    {
+        out["ok"] = false;
+        out["error"] = "TARGET_CHARACTER_NOT_FOUND";
+        return out;
+    }
+
+    std::string curJailType = tRes.getString(0, 0);
+    bool curCourtPending = tRes.getBool(0, 2, false);
+    int64_t targetAccId = tRes.getInt64(0, 4, 0);
+
+    if (curJailType != "KPZ" && !curCourtPending)
+    {
+        out["ok"] = false;
+        out["error"] = "TARGET_NOT_IN_KPZ";
+        return out;
+    }
+
+    int32_t sentenceSeconds = sentenceMinutes * 60;
+    auto upRes = conn.execParams(
+        "UPDATE characters SET jail_type = $1, jail_seconds_left = $2, kpz_seconds_left = 0, "
+        "kpz_facility_id = 0, court_pending = FALSE, wanted_level = 0, active_play_seconds = 0 "
+        "WHERE id = $3 AND realm_id = $4",
+        {normalizedFacility, std::to_string(sentenceSeconds), std::to_string(targetCharId), realmId});
+    if (!upRes.ok())
+    {
+        out["ok"] = false;
+        out["error"] = "SENTENCE_UPDATE_FAILED";
+        return out;
+    }
+
+    Json::Value auditMeta(Json::objectValue);
+    auditMeta["facility"] = normalizedFacility;
+    auditMeta["sentence_minutes"] = sentenceMinutes;
+    auditMeta["sentence_seconds"] = sentenceSeconds;
+    auditMeta["previous_jail_type"] = curJailType;
+
+    std::string cleanReason = reason.empty() ? "Judicial verdict" : reason;
+    core::WriteAuditLog(
+        conn, realmId,
+        judgeCharId > 0 ? std::optional<int64_t>(judgeCharId) : std::nullopt,
+        adminAccountId > 0 ? std::optional<int64_t>(adminAccountId) : std::nullopt,
+        targetAccId > 0 ? std::optional<int64_t>(targetAccId) : std::nullopt,
+        targetCharId,
+        "COURT_SENTENCE",
+        judgeCharId > 0 ? ("CHAR_" + std::to_string(judgeCharId)) : ("ADMIN_" + std::to_string(adminAccountId)),
+        "CHAR_" + std::to_string(targetCharId),
+        std::nullopt,
+        sentenceSeconds,
+        "Sentenced from KPZ to " + normalizedFacility + " for " + std::to_string(sentenceMinutes) + " min: " + cleanReason,
+        auditMeta);
+
+    if (!tx.commit())
+    {
+        out["ok"] = false;
+        out["error"] = "SENTENCE_COMMIT_FAILED";
+        return out;
+    }
+
+    out["ok"] = true;
+    out["target_char_id"] = static_cast<Json::Int64>(targetCharId);
+    out["facility"] = normalizedFacility;
+    out["jail_type"] = normalizedFacility;
+    out["sentence_minutes"] = sentenceMinutes;
+    out["jail_seconds_left"] = sentenceSeconds;
+    out["kpz_seconds_left"] = 0;
+    out["court_pending"] = false;
     return out;
 }
 
@@ -880,10 +1111,15 @@ Json::Value WorldService::PerformPenalLabor(
     core::ScopedPgConn conn;
     auto res = conn.execParams(
         "UPDATE characters SET jail_seconds_left = GREATEST(0, jail_seconds_left - $1), "
+        "kpz_seconds_left = CASE WHEN jail_seconds_left - $1 <= 0 THEN 0 "
+        "                        WHEN jail_type = 'KPZ' THEN GREATEST(0, kpz_seconds_left - $1) "
+        "                        ELSE kpz_seconds_left END, "
+        "kpz_facility_id = CASE WHEN jail_seconds_left - $1 <= 0 THEN 0 ELSE kpz_facility_id END, "
+        "court_pending = CASE WHEN jail_seconds_left - $1 <= 0 THEN FALSE ELSE court_pending END, "
         "jail_type = CASE WHEN jail_seconds_left - $1 <= 0 THEN 'NONE' ELSE jail_type END, "
         "wanted_level = CASE WHEN jail_seconds_left - $1 <= 0 THEN 0 ELSE wanted_level END "
         "WHERE id = $2 AND realm_id = $3 AND jail_seconds_left > 0 "
-        "RETURNING jail_seconds_left, jail_type",
+        "RETURNING jail_seconds_left, jail_type, kpz_seconds_left, court_pending",
         {std::to_string(reduction), std::to_string(prisonerCharId), realmId});
     if (!res.ok() || res.rowCount() == 0)
     {
@@ -894,6 +1130,8 @@ Json::Value WorldService::PerformPenalLabor(
     out["ok"] = true;
     out["jail_seconds_left"] = res.getInt32(0, 0);
     out["jail_type"] = res.getString(0, 1);
+    out["kpz_seconds_left"] = res.getInt32(0, 2, 0);
+    out["court_pending"] = res.getBool(0, 3, false);
     return out;
 }
 
